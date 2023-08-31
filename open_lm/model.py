@@ -1,11 +1,13 @@
-import math
 import json
+import math
 import re
 from copy import deepcopy
-from pathlib import Path
 from dataclasses import dataclass
+from pathlib import Path
 
 import torch
+import xformers.ops as xops
+from flash_attn import flash_attn_func
 from torch import nn
 from torch.utils.checkpoint import checkpoint
 
@@ -69,7 +71,7 @@ class Params:
 def xformers_attn(queries, keys, values, is_causal):
     # xformers assumes q, k, v are [batch, seq_len, heads, embed_dim]
     mask = None
-    if is_causal:
+    if causal:
         mask = xops.LowerTriangularMask()
     return xops.memory_efficient_attention(queries, keys, values, attn_bias=mask)
 
@@ -125,7 +127,7 @@ class CustomAttn(nn.Module):
 
         queries, keys, vals = self.pos_embed(queries, keys, vals)
 
-        output = self.attn_fn(queries, keys, vals, is_causal=is_causal)
+        output = self.attn_fn(queries, keys, vals, causal=is_causal)
 
         output = output.view(batchsize, seqlen, -1)
 
