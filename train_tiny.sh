@@ -1,0 +1,23 @@
+torchrun --nproc-per-node 3 -m open_lm.main   \
+ --model open_lm_11m \
+ --train-data ./preproc_data/2048-v1/0/shard-{0000000..0000039}.tar \
+ --train-num-samples 1000000000 \
+ --workers 8 \
+ --dataset-resampled \
+ --precision amp_bfloat16 \
+ --batch-size 24 \
+ --grad-checkpointing \
+ --log-every-n-steps 100 \
+ --grad-clip-norm 1 \
+ --data-key txt \
+ --lr 3e-4 \
+ --fsdp --fsdp-amp \
+ --warmup 2000 \
+ --wd 0.1 \
+ --beta2 0.95 \
+ --epochs 100 \
+ --report-to wandb \
+ --wandb-project-name open_lm \
+ --name open_lm_ex_$RANDOM \
+ --resume latest \
+ --logs logs 
