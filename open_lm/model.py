@@ -12,7 +12,9 @@ from torch.utils.checkpoint import checkpoint
 import xformers.ops as xops
 from xformers.components.positional_embedding import RotaryEmbedding
 
+from open_lm.xpos import XPOS
 from open_lm.norms import get_norm_class
+from flash_attn import flash_attn_func
 
 # from openclip
 _MODEL_CONFIG_PATHS = [Path(__file__).parent / f"model_configs/"]
@@ -66,13 +68,22 @@ class Params:
 
 class RotaryWithCast(RotaryEmbedding):
     def forward(self, q, k, v):
-        q, k = super().forward(q, k)
+        q, k = super().forward(q.permute(0, 2, 1, 3), k.permute(0, 2, 1, 3))
+        q = q.permute(0, 2, 1, 3)
+        k = k.permute(0, 2, 1, 3)
         return q.to(v.dtype), k.to(v.dtype), v
 
 
-def xformers_attn(queries, keys, values, is_causal):
+class XPOSWithCast(XPOS):
+    def forward(self, q, k, v, offset=0, downscale=False):
+        q = super().forward(q.permute(0, 2, 1, 3), offset=offset, downscale=downscale).permute(0, 2, 1, 3)
+        k = super().forward(k.permute(0, 2, 1, 3), offset=offset, downscale=downscale).permute(0, 2, 1, 3)
+        return q.to(v.dtype), k.to(v.dtype), v
+
+
+def xformers_attn(queries, keys, values, causal):
     mask = None
-    if is_causal:
+    if causal:
         mask = xops.LowerTriangularMask()
     return xops.memory_efficient_attention(queries, keys, values, attn_bias=mask)
 
@@ -84,8 +95,9 @@ class CustomAttn(nn.Module):
         self.head_dim = args.dim // args.n_heads
         self.in_proj = nn.Linear(args.dim, 3 * args.n_heads * self.head_dim, bias=False)
         self.out_proj = nn.Linear(args.n_heads * self.head_dim, args.dim, bias=False)
-        self.pos_embed = RotaryWithCast(self.head_dim, args.seq_len)
-        self.attn_fn = xformers_attn
+        self.pos_embed = XPOSWithCast(self.head_dim, args.n_heads, args.seq_len)
+        # self.pos_embed = RotaryWithCast(self.head_dim, args.seq_len)
+        self.attn_fn = flash_attn_func
         self.apply_qk_norm = args.apply_qk_norm
 
         # initialize weights by trunc_normal(1/sqrt(fan_in))
@@ -128,7 +140,7 @@ class CustomAttn(nn.Module):
 
         queries, keys, vals = self.pos_embed(queries, keys, vals)
 
-        output = self.attn_fn(queries, keys, vals, is_causal=is_causal)
+        output = self.attn_fn(queries, keys, vals, causal=is_causal)
 
         output = output.view(batchsize, seqlen, -1)
 
