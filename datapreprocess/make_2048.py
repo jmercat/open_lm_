@@ -121,7 +121,48 @@ def process_files(file_list, buffer, enc, buffer_lock):
                             with buffer_lock:
                                 buffer.append(chunk)
 
+def process_custom_files(file_list, buffer, enc, buffer_lock):
+    remaining_tokens = []
+    queue = []
 
+    def dump_queue_to_buffer():
+        with buffer_lock:
+            while queue:
+                buffer.append(queue.pop(0))
+
+    for file_name in file_list:
+        print('Processing', file_name)
+
+        with get_item_reader(file_name) as item_reader:
+            for list_item in item_reader:
+                for item in list_item:
+                    string = item['content']
+                    try:
+                        tokens = remaining_tokens + enc(string) + [EOT_TOKEN]
+                        remaining_tokens = []
+                    except:
+                        print('Failed to encode string.')
+                        continue
+
+                    for i in range(0, len(tokens), CHUNK_SIZE):
+                        chunk = tokens[i:i + CHUNK_SIZE]
+                        if len(chunk) < CHUNK_SIZE:
+                            remaining_tokens = chunk
+                        else:
+                            if len(buffer) > BUFFER_MAX:
+                                time.sleep(1)
+                                continue
+
+                            if buffer_lock.locked():
+                                if len(queue) < QUEUE_MAX:
+                                    queue.append(chunk)
+                                else:
+                                    time.sleep(1)
+                            else:
+                                if queue:
+                                    dump_queue_to_buffer()
+                                with buffer_lock:
+                                    buffer.append(chunk)
 
 def consumer(my_id, output_dir, threads, buffer, buffer_lock, num_consumers, upload_to_s3=False):
     output_directory = f"{output_dir}/{CHUNK_SIZE - 1}-v1/{my_id}"
@@ -175,7 +216,12 @@ def tokenize_eleutherai(tokenizer, string):
 # =           Main function + Argument parsing            =
 # =========================================================
 
-def main(input_files, output_dir, tokenizer="EleutherAI/gpt-neox-20b", num_workers=32, num_consumers=8, upload_to_s3=False):
+def main(input_files, output_dir, tokenizer="EleutherAI/gpt-neox-20b", num_workers=32, num_consumers=8, upload_to_s3=False, custom_files=False):
+
+    if custom_files:
+        process_fct = process_custom_files
+    else:
+        process_fct = process_files
 
     os.makedirs(f"{output_dir}/tars-{CHUNK_SIZE - 1}-v1", exist_ok=True)
     
@@ -198,7 +244,7 @@ def main(input_files, output_dir, tokenizer="EleutherAI/gpt-neox-20b", num_worke
     for i in range(num_workers):
         start = i * files_per_worker
         end = (i + 1) * files_per_worker if i < num_workers - 1 else len(input_files)
-        t = threading.Thread(target=process_files, args=(input_files[start:end], buffer, tokenize, buffer_lock))
+        t = threading.Thread(target=process_fct, args=(input_files[start:end], buffer, tokenize, buffer_lock))
         t.start()
         threads.append(t)
 
@@ -217,7 +263,8 @@ if __name__ == "__main__":
     parser.add_argument("--num-workers", type=int, default=32)
     parser.add_argument("--num-consumers", type=int, default=8)
     parser.add_argument("--upload-to-s3", action='store_true')
+    parser.add_argument("--custom-files", action='store_true')
 
     args = parser.parse_args()    
 
-    main(args.input_files, args.output_dir, args.tokenizer, args.num_workers, args.num_consumers, args.upload_to_s3)
+    main(args.input_files, args.output_dir, args.tokenizer, args.num_workers, args.num_consumers, args.upload_to_s3, args.custom_files)
