@@ -1,19 +1,20 @@
-import math
 import json
+import math
 import re
 from copy import deepcopy
-from pathlib import Path
 from dataclasses import dataclass
+from pathlib import Path
 
 import torch
+import xformers.ops as xops
+from flash_attn import flash_attn_func
 from torch import nn
 from torch.utils.checkpoint import checkpoint
-
-import xformers.ops as xops
 
 from open_lm.norms import get_norm_class
 from open_lm.positional_embedding.head_rotary import HeadRotaryWithCast
 from open_lm.positional_embedding.rotary import RotaryWithCast
+from open_lm.xpos import XPOS
 
 # from openclip
 _MODEL_CONFIG_PATHS = [Path(__file__).parent / f"model_configs/"]
@@ -69,7 +70,7 @@ class Params:
 def xformers_attn(queries, keys, values, is_causal):
     # xformers assumes q, k, v are [batch, seq_len, heads, embed_dim]
     mask = None
-    if is_causal:
+    if causal:
         mask = xops.LowerTriangularMask()
     return xops.memory_efficient_attention(queries, keys, values, attn_bias=mask)
 
@@ -82,7 +83,8 @@ class CustomAttn(nn.Module):
         self.in_proj = nn.Linear(args.dim, 3 * args.n_heads * self.head_dim, bias=False)
         self.out_proj = nn.Linear(args.n_heads * self.head_dim, args.dim, bias=False)
         self.pos_embed = HeadRotaryWithCast(self.head_dim, args.seq_len) if args.rotary_old else RotaryWithCast(self.head_dim, args.seq_len)
-        self.attn_fn = xformers_attn
+        # TODO: jean put back multi-scale XPOS
+        self.attn_fn = flash_attn_func
         self.apply_qk_norm = args.apply_qk_norm
 
         # initialize weights by trunc_normal(1/sqrt(fan_in))
@@ -125,7 +127,7 @@ class CustomAttn(nn.Module):
 
         queries, keys, vals = self.pos_embed(queries, keys, vals)
 
-        output = self.attn_fn(queries, keys, vals, is_causal=is_causal)
+        output = self.attn_fn(queries, keys, vals, causal=is_causal)
 
         output = output.view(batchsize, seqlen, -1)
 
