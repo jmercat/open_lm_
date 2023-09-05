@@ -15,7 +15,7 @@ from torch.utils.checkpoint import checkpoint
 from open_lm.norms import get_norm_class
 from open_lm.positional_embedding.head_rotary import HeadRotaryWithCast
 from open_lm.positional_embedding.rotary import RotaryWithCast
-from open_lm.xpos import XPOS
+from open_lm.positional_embedding.xpos import XPosWithCast
 
 # from openclip
 _MODEL_CONFIG_PATHS = [Path(__file__).parent / f"model_configs/"]
@@ -65,8 +65,8 @@ class Params:
     weight_tying: bool = False
     norm_type: nn.Module = nn.LayerNorm
     apply_qk_norm: bool = False
-    rotary_old: bool = False
     ffn_type: str = "swiglu"
+    positional_embedding_type: str = "rotary"
 
 
 def xformers_attn(queries, keys, values, is_causal):
@@ -84,8 +84,14 @@ class CustomAttn(nn.Module):
         self.head_dim = args.dim // args.n_heads
         self.in_proj = nn.Linear(args.dim, 3 * args.n_heads * self.head_dim, bias=False)
         self.out_proj = nn.Linear(args.n_heads * self.head_dim, args.dim, bias=False)
-        self.pos_embed = HeadRotaryWithCast(self.head_dim, args.seq_len) if args.rotary_old else RotaryWithCast(self.head_dim, args.seq_len)
-        # TODO: jean put back multi-scale XPOS
+
+        if args.positional_embedding_type == "rotary":
+            self.pos_embed = RotaryWithCast(self.head_dim, args.seq_len)
+        elif args.positional_embedding_type == "old_rotary":
+            self.pos_embed = HeadRotaryWithCast(self.head_dim, args.seq_len) 
+        elif args.positional_embedding_type == "xpos":
+            self.pos_embed = XPosWithCast(self.head_dim, args.n_heads)
+
         self.attn_fn = flash_attn_func
         self.apply_qk_norm = args.apply_qk_norm
 
