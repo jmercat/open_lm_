@@ -66,6 +66,7 @@ class Params:
     norm_type: nn.Module = nn.LayerNorm
     apply_qk_norm: bool = False
     ffn_type: str = "swiglu"
+    attention_dropout: float = 0.1
     positional_embedding_type: str = "rotary"
 
 
@@ -90,7 +91,7 @@ class CustomAttn(nn.Module):
         elif args.positional_embedding_type == "old_rotary":
             self.pos_embed = HeadRotaryWithCast(self.head_dim, args.seq_len) 
         elif args.positional_embedding_type == "xpos":
-            self.pos_embed = XPosWithCast(self.head_dim, args.n_heads)
+            self.pos_embed = XPosWithCast(self.head_dim, args.n_heads, scale_base=args.seq_len)
         else:
             raise RuntimeError(f"Unknown positional embedding type {args.positional_embedding_type}")
 
@@ -283,6 +284,7 @@ def create_params(args):
         norm_type=get_norm_class(args.model_norm),
         apply_qk_norm=args.qk_norm,
         ffn_type=args.ffn_type,
+        attention_dropout=args.attention_dropout,
         positional_embedding_type=cfg["positional_embedding_type"]
     )
 
