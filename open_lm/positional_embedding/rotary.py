@@ -6,21 +6,8 @@ from typing import Tuple
 
 import torch
 
+from open_lm.positional_embedding.utils import apply_rotary_pos_emb
 
-def rotate_half(x):
-    x1, x2 = x.chunk(2, dim=-1)
-    return torch.cat((-x2, x1), dim=-1)
-
-
-@torch.jit.script
-def apply_rotary_pos_emb(x, cos, sin):
-    # NOTE: This could probably be moved to Triton
-
-    # Handle a possible sequence length mismatch in between q and k
-    cos = cos[:, : x.shape[1], :, :]
-    sin = sin[:, : x.shape[1], :, :]
-
-    return (x * cos) + (rotate_half(x) * sin)
 
 class RotaryEmbedding(torch.nn.Module):
     """
@@ -80,8 +67,8 @@ class RotaryEmbedding(torch.nn.Module):
         )
 
         return (
-            apply_rotary_pos_emb(q, self._cos_cached, self._sin_cached),
-            apply_rotary_pos_emb(k, self._cos_cached, self._sin_cached),
+            apply_rotary_pos_emb(q, self._cos_cached, self._sin_cached, torch.ones_like(self._cos_cached)),
+            apply_rotary_pos_emb(k, self._cos_cached, self._sin_cached, torch.ones_like(self._sin_cached)),
         )
 
 

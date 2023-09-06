@@ -1,21 +1,17 @@
 # Thanks to Gabriel for this code.
 import argparse
-import json
-import os
 from dataclasses import dataclass
-from typing import List, Optional
+from typing import List
 
 import torch
 from transformers import GPTNeoXTokenizerFast
 
-from open_lm.model import Params, Transformer, create_model
-from open_lm.utils.transformers.config import OpenLMConfig
-from open_lm.utils.transformers.model import OpenLMforCausalLM
+from open_lm.model import Transformer, create_model
 
 
 @dataclass
 class GenerationArgs:
-    max_gen_len: int = 200
+    max_gen_len: int = 20
     temperature: float = 0.8
     top_p: float = 0.95
 
@@ -92,26 +88,30 @@ class ModelArgs:
     model_norm: str = "default_layer_norm"
     qk_norm: bool = False
     positional_embedding_type: str = "xpos"
+    attention_dropout: float = 0.1
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--checkpoint')
     parser.add_argument('--model-config')
-    parser.add_argument('--input-text')
     args = parser.parse_args()
 
     print("Loading checkpoint from disk")
     checkpoint = torch.load(args.checkpoint)
     print("Loading model into the right classes")
-    open_lm = create_model(ModelArgs(args.model_config))
+    open_lm = create_model(ModelArgs(args.model_config)).half()
 
     state_dict = checkpoint["state_dict"]
     state_dict = {x.replace("module.", ""): y for x, y in state_dict.items()}
     open_lm.load_state_dict(state_dict)
     open_lm.eval().cuda()
     generator = Generator(open_lm)
-    print("".join(generator.generate([args.input_text], 20)))
+    input_text = [
+        "def hello_world():",
+    ]
+    output = generator.generate(input_text)
+    print("".join(output))
 
 if __name__ == '__main__':
     main()
