@@ -433,6 +433,12 @@ def parse_args(args):
         help='Replace the network linear layers from the bitsandbytes library. '
         'Allows int8 training/inference, etc.'
     )
+    parser.add_argument(
+        "--attention-dropout",
+        default=0.1,
+        type=float,
+        help='Attention dropout rate.'
+    )
     
     args = parser.parse_args(args)
 

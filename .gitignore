@@ -136,3 +136,6 @@ logs*
 eval/*.jsonl
 weights*
 out*
+
+# Data
+preproc_data*
