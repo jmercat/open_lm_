@@ -1,37 +1,31 @@
+import functools
 import glob
+import json
 import logging
 import os
+import random
 import re
+import signal
 import subprocess
 import sys
-import random
 from datetime import datetime
-import functools
-import numpy as np
 from functools import partial
 from pathlib import Path
-import json
 
+import numpy as np
 import torch
+import torch.distributed as dist
 from torch import optim
 from torch.cuda.amp import GradScaler
-
-import torch.distributed as dist
-
-from torch.distributed.fsdp import (
-    FullyShardedDataParallel as FSDP,
-    MixedPrecision,
-    BackwardPrefetch,
-    ShardingStrategy,
-    FullStateDictConfig,
-    StateDictType,
-    CPUOffload,
-    ShardingStrategy,
-)
+from torch.distributed.fsdp import (BackwardPrefetch, CPUOffload,
+                                    FullStateDictConfig)
+from torch.distributed.fsdp import FullyShardedDataParallel as FSDP
+from torch.distributed.fsdp import (MixedPrecision, ShardingStrategy,
+                                    StateDictType)
 from torch.distributed.fsdp.wrap import transformer_auto_wrap_policy
 
-from open_lm.model import Block
 from open_lm.losses import CrossEntropyLossWithZLoss
+from open_lm.model import Block
 
 try:
     import wandb
@@ -43,21 +37,16 @@ try:
 except ImportError:
     tensorboard = None
 
-from open_lm.model import create_model
 from open_lm.data import get_data, get_wds_dataset
-from open_lm.distributed import is_master, init_distributed_device, broadcast_object
+from open_lm.distributed import (broadcast_object, init_distributed_device,
+                                 is_master)
+from open_lm.file_utils import (check_exists, get_string_for_epoch, pt_load,
+                                remote_sync, start_sync_process)
 from open_lm.logger import setup_logging
+from open_lm.model import create_model
 from open_lm.params import parse_args
 from open_lm.scheduler import cosine_lr
-from open_lm.train import train_one_epoch, evaluate
-from open_lm.file_utils import (
-    pt_load,
-    check_exists,
-    start_sync_process,
-    remote_sync,
-    get_string_for_epoch,
-)
-
+from open_lm.train import evaluate, train_one_epoch
 
 LATEST_CHECKPOINT_NAME = "epoch_latest.pt"
 
@@ -546,6 +535,7 @@ def main(args):
             resume=None,
             config=vars(args),
         )
+        wandb.config.update(model.params)
         if args.debug:
             wandb.watch(model, log="all")
         wandb.save(params_file)
@@ -658,5 +648,14 @@ def copy_codebase(args):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:])
 
+    def shutdown_handler(signum, frame):
+        print("Manually shutting down torch distributed")
+        dist.destroy_process_group()
+        exit(1)
+    try: 
+        main(sys.argv[1:])
+    except:
+        shutdown_handler(None, None)
+
+    signal.signal(signal.SIGINT, shutdown_handler)
