@@ -108,9 +108,9 @@ def main():
     open_lm.eval().cuda()
     generator = Generator(open_lm)
     input_text = [
-        "def hello_world():",
+        "def hello_world():\n    ",
     ]
-    output = generator.generate(input_text)
+    output = generator.generate(input_text, GenerationArgs(max_gen_len=20))
     print("".join(output))
 
 if __name__ == '__main__':
