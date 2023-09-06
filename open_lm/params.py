@@ -457,6 +457,7 @@ def parse_args(args):
         'Allows int8 training/inference, etc.'
     )
     add_model_args(parser)
+    
     args = parser.parse_args(args)
 
     # If some params are not passed, we use the default values based on model name.

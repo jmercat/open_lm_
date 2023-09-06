@@ -37,10 +37,10 @@ def rotate_every_two(x):
 #     cos = repeat(cos, "l h d -> () l h (d repeat)", repeat=2)
 
 #     return (x * cos) + (rotate_every_two(x) * sin)
-@torch.jit.script
+# @torch.jit.script
 def apply_rotary_pos_emb(x, sin, cos, scale):
-    sin = sin.unsqueeze(1) * scale
-    cos = cos.unsqueeze(1) * scale
+    sin = sin.unsqueeze(0) * scale
+    cos = cos.unsqueeze(0) * scale
 
     sin = sin.unsqueeze(0).repeat_interleave(2, dim=-1)
     cos = cos.unsqueeze(0).repeat_interleave(2, dim=-1)
@@ -49,17 +49,20 @@ def apply_rotary_pos_emb(x, sin, cos, scale):
 
 class XPos(nn.Module):
     def __init__(
-        self, head_dim, num_heads, scale_base=512
+        self, head_dim, num_heads, scale_base=512, is_multiscale=True
     ):
         super().__init__()
         self.head_dim = head_dim
         self.scale_base = scale_base
         scale_dim = (torch.arange(0, head_dim, 2) + 0.4 * head_dim) / (1.4 * head_dim)
-        scale_heads = torch.arange(1, num_heads+1, 1)*(2/num_heads)
-        #Scale shape is (1, num_heads, head_dim/2)
-        self.register_buffer(
-            "scale", scale_heads[None, :, None] * scale_dim[None, None, :]
-        )
+        if is_multiscale:
+            scale_heads = torch.arange(1, num_heads+1, 1)*(2/num_heads)
+            # Scale shape is (1, num_heads, head_dim/2)
+            self.register_buffer(
+                "scale", scale_heads[None, :, None] * scale_dim[None, None, :]
+            )
+        else:
+            self.register_buffer("scale", scale_dim[None, None, :])
 
     def forward(self, x, offset=0, downscale=False):
         # x shape is (batch_size, length, num_heads, head_dim)

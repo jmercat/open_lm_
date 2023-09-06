@@ -91,6 +91,8 @@ class CustomAttn(nn.Module):
             self.pos_embed = HeadRotaryWithCast(self.head_dim, args.seq_len) 
         elif args.positional_embedding_type == "xpos":
             self.pos_embed = XPosWithCast(self.head_dim, args.n_heads)
+        else:
+            raise RuntimeError(f"Unknown positional embedding type {args.positional_embedding_type}")
 
         self.attn_fn = flash_attn_func
         self.apply_qk_norm = args.apply_qk_norm
@@ -280,8 +282,8 @@ def create_params(args):
         weight_tying=cfg["weight_tying"],
         norm_type=get_norm_class(args.model_norm),
         apply_qk_norm=args.qk_norm,
-        rotary_old=args.rotary_old,
         ffn_type=args.ffn_type,
+        positional_embedding_type=cfg["positional_embedding_type"]
     )
 
 
