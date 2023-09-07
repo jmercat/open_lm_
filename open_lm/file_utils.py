@@ -119,7 +119,7 @@ def get_string_for_epoch(num_samples, epoch, path):
     shard_string = shard_root + '{' + shard_list[0] + '..' + shard_list[-1] + '}.tar'
     if path.startswith('s3'):
         shard_string = f'pipe:aws s3 cp {shard_string} -'
-    return shard_string, num_samples
+    return [shard_string], num_samples
 
 
 if __name__ == '__main__':
