@@ -322,6 +322,7 @@ def get_wds_dataset(args, is_train, epoch=0, floor=False, tokenizer=None, data_k
         else:
             assert args.train_data_upsampling_factors is None,\
                 "--train_data_upsampling_factors is only supported when sampling with replacement (with --dataset-resampled)."
+            print(f"Using {input_shards} for epoch {epoch}")
             pipeline = [wds.SimpleShardList(input_shards)]
 
         # at this point we have an iterator over all the shards

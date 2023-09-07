@@ -11,6 +11,7 @@ import sys
 from datetime import datetime
 from functools import partial
 from pathlib import Path
+from dataclasses import asdict
 
 import numpy as np
 import torch
@@ -324,6 +325,7 @@ def main(args):
 
     random_seed(args.seed, 0)
     model = create_model(args)
+    model_param_dict = asdict(model.params)
     args.vocab_size = model.vocab_size
     args.seq_len = model.seq_len
     if args.train_num_samples is not None:
@@ -543,7 +545,8 @@ def main(args):
             resume=None,
             config=vars(args),
         )
-        wandb.config.update(model.params)
+        wandb.run.log_code(".")
+        wandb.config.update(model_param_dict)
         if args.debug:
             wandb.watch(model, log="all")
         wandb.save(params_file)
@@ -669,11 +672,17 @@ if __name__ == "__main__":
 
     def shutdown_handler(signum, frame):
         print("Manually shutting down torch distributed")
-        dist.destroy_process_group()
+        try:
+            dist.destroy_process_group()
+        except:
+            pass
         exit(1)
+
     try: 
         main(sys.argv[1:])
-    except:
+    except Exception as e:
         shutdown_handler(None, None)
-
-    signal.signal(signal.SIGINT, shutdown_handler)
+        raise e
+    # main(sys.argv[1:])
+    
+    # signal.signal(signal.SIGTERM, shutdown_handler)

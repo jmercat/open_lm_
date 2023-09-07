@@ -164,6 +164,48 @@ def process_custom_files(file_list, buffer, enc, buffer_lock):
                                 with buffer_lock:
                                     buffer.append(chunk)
 
+def process_codeparrot_files(file_list, buffer, enc, buffer_lock):
+    remaining_tokens = []
+    queue = []
+
+    def dump_queue_to_buffer():
+        with buffer_lock:
+            while queue:
+                buffer.append(queue.pop(0))
+
+    for file_name in file_list:
+        print('Processing', file_name)
+
+        with get_item_reader(file_name) as item_reader:
+            for code_dict in item_reader:
+                string = code_dict['content']
+                try:
+                    tokens = remaining_tokens + enc(string) + [EOT_TOKEN]
+                    remaining_tokens = []
+                except:
+                    print('Failed to encode string.')
+                    continue
+
+                for i in range(0, len(tokens), CHUNK_SIZE):
+                    chunk = tokens[i:i + CHUNK_SIZE]
+                    if len(chunk) < CHUNK_SIZE:
+                        remaining_tokens = chunk
+                    else:
+                        if len(buffer) > BUFFER_MAX:
+                            time.sleep(1)
+                            continue
+
+                        if buffer_lock.locked():
+                            if len(queue) < QUEUE_MAX:
+                                queue.append(chunk)
+                            else:
+                                time.sleep(1)
+                        else:
+                            if queue:
+                                dump_queue_to_buffer()
+                            with buffer_lock:
+                                buffer.append(chunk)
+
 def consumer(my_id, output_dir, threads, buffer, buffer_lock, num_consumers, upload_to_s3=False):
     output_directory = f"{output_dir}/{CHUNK_SIZE - 1}-v1/{my_id}"
     os.makedirs(output_directory, exist_ok=True)
@@ -216,9 +258,11 @@ def tokenize_eleutherai(tokenizer, string):
 # =           Main function + Argument parsing            =
 # =========================================================
 
-def main(input_files, output_dir, tokenizer="EleutherAI/gpt-neox-20b", num_workers=32, num_consumers=8, upload_to_s3=False, custom_files=False):
+def main(input_files, output_dir, tokenizer="EleutherAI/gpt-neox-20b", num_workers=32, num_consumers=8, upload_to_s3=False, custom_files="default"):
 
-    if custom_files:
+    if custom_files == "codeparrot":
+        process_fct = process_codeparrot_files
+    elif custom_files == "custom":
         process_fct = process_custom_files
     else:
         process_fct = process_files
@@ -263,7 +307,7 @@ if __name__ == "__main__":
     parser.add_argument("--num-workers", type=int, default=32)
     parser.add_argument("--num-consumers", type=int, default=8)
     parser.add_argument("--upload-to-s3", action='store_true')
-    parser.add_argument("--custom-files", action='store_true')
+    parser.add_argument("--custom-files", type=str, default="default")
 
     args = parser.parse_args()    
 
