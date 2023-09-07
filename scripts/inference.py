@@ -11,7 +11,7 @@ from open_lm.model import Transformer, create_model
 
 @dataclass
 class GenerationArgs:
-    max_gen_len: int = 20
+    max_gen_len: int = 200
     temperature: float = 0.8
     top_p: float = 0.95
 
@@ -94,13 +94,19 @@ class ModelArgs:
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--checkpoint')
-    parser.add_argument('--model-config')
+    parser.add_argument('--model')
+    parser.add_argument('--input-text')
+    parser.add_argument('--qk_norm', action='store_true')
+    parser.add_argument('--positional-embedding-type', default='old_rotary')
+    parser.add_argument('--attention-dropout', type=float, default=0.1)
+    parser.add_argument('--model-norm', default='default_layer_norm')
+
     args = parser.parse_args()
 
     print("Loading checkpoint from disk")
     checkpoint = torch.load(args.checkpoint)
     print("Loading model into the right classes")
-    open_lm = create_model(ModelArgs(args.model_config)).half()
+    open_lm = create_model(args).half()
 
     state_dict = checkpoint["state_dict"]
     state_dict = {x.replace("module.", ""): y for x, y in state_dict.items()}
@@ -108,7 +114,7 @@ def main():
     open_lm.eval().cuda()
     generator = Generator(open_lm)
     input_text = [
-        "def hello_world():\n    ",
+        args.input_text,
     ]
     output = generator.generate(input_text, GenerationArgs(max_gen_len=20))
     print("".join(output))
