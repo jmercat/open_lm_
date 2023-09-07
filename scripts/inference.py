@@ -1,12 +1,16 @@
 # Thanks to Gabriel for this code.
 import argparse
+import yaml
+from yaml import Loader
 from dataclasses import dataclass
 from typing import List
+import os
 
 import torch
 from transformers import GPTNeoXTokenizerFast
 
 from open_lm.model import Transformer, create_model
+import glob
 
 
 @dataclass
@@ -82,31 +86,41 @@ def sample_top_p(probs, p):
     next_token = torch.gather(probs_idx, -1, next_token)
     return next_token
 
-@dataclass
 class ModelArgs:
-    model: str
-    model_norm: str = "default_layer_norm"
-    qk_norm: bool = False
-    positional_embedding_type: str = "xpos"
-    attention_dropout: float = 0.1
-
+    def __init__(self, path: str):
+        with open(path, "r") as f:
+            params = yaml.load(f, Loader=Loader)
+        for k, v in params.items():
+            setattr(self, k, v)        
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--checkpoint')
-    parser.add_argument('--model')
-    parser.add_argument('--input-text')
-    parser.add_argument('--qk_norm', action='store_true')
-    parser.add_argument('--positional-embedding-type', default='old_rotary')
-    parser.add_argument('--attention-dropout', type=float, default=0.1)
-    parser.add_argument('--model-norm', default='default_layer_norm')
+    parser.add_argument('--checkpoint', default="")
+    parser.add_argument('--params', default="")
+    parser.add_argument('--wandb-dir', default="")
+    parser.add_argument('--input-text', required=True)
+    parser.add_argument('--max-gen-len', default=200)
+    parser.add_argument('--temperature', default=0.8)
+    parser.add_argument('--top-p', default=0.95)
 
     args = parser.parse_args()
+
+    if args.wandb_dir != "":
+        if args.params == "":
+            args.params = os.path.join(args.wandb_dir, "params.txt")
+        if args.checkpoint == "":
+            chkpt_dir = os.path.join(args.wandb_dir, "checkpoints", "epoch_*.pt")
+            list_of_files = glob.glob(chkpt_dir)
+            latest_file = max(list_of_files, key=os.path.getctime)
+            args.checkpoint = latest_file
+    
+    assert args.params != "", "Must provide params file or a wandb directory."
+    assert args.checkpoint != "", "Must provide checkpoint file or a wandb directory."
 
     print("Loading checkpoint from disk")
     checkpoint = torch.load(args.checkpoint)
     print("Loading model into the right classes")
-    open_lm = create_model(args).half()
+    open_lm = create_model(ModelArgs(args.params)).half()
 
     state_dict = checkpoint["state_dict"]
     state_dict = {x.replace("module.", ""): y for x, y in state_dict.items()}
@@ -116,8 +130,9 @@ def main():
     input_text = [
         args.input_text,
     ]
-    output = generator.generate(input_text, GenerationArgs(max_gen_len=20))
+    output = generator.generate(input_text, GenerationArgs(int(args.max_gen_len), float(args.temperature), float(args.top_p)))
     print("".join(output))
+
 
 if __name__ == '__main__':
     main()
