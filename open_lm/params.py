@@ -136,6 +136,12 @@ def parse_args(args):
     parser.add_argument("--beta2", type=float, default=None, help="Adam beta 2.")
     parser.add_argument("--eps", type=float, default=None, help="Adam epsilon.")
     parser.add_argument("--wd", type=float, default=0.2, help="Weight decay.")
+    parser.add_argument("--no-wd-on-norm", action="store_true", default=False,
+                        help="Do not apply weight decay on norm weights.")
+    parser.add_argument("--no-wd-on-bias", action="store_true", default=False,
+                        help="Do not apply weight decay on bias weights.")
+    parser.add_argument("--no-wd-on-embeddings", action="store_true", default=False,
+                        help="Do not apply weight decay on embeddings weights.")
     parser.add_argument(
         "--warmup", type=int, default=10000, help="Number of steps to warmup for."
     )
