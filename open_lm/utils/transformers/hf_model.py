@@ -1,10 +1,31 @@
+from typing import List, Optional, Tuple, Union
+
+import torch
 from transformers import PreTrainedModel
 from transformers.modeling_outputs import CausalLMOutputWithPast
-from open_lm.utils.transformers.hf_config import OpenLMConfig
-from open_lm.model import Transformer
-import torch
-from typing import Union, Tuple, Optional, List
 
+from open_lm.model import Params, Transformer
+from open_lm.norms import get_norm_class
+from open_lm.utils.transformers.hf_config import OpenLMConfig
+
+
+def create_model(cfg):
+
+    model_args = Params(
+        dim=cfg.hidden_dim,
+        n_layers=cfg.n_layers,
+        n_heads=cfg.n_heads,
+        seq_len=cfg.seq_len,
+        vocab_size=cfg.vocab_size,
+        post_embed_norm=cfg.post_embed_norm,
+        weight_tying=cfg.weight_tying,
+        norm_type=get_norm_class(cfg),
+        apply_qk_norm=cfg.qk_norm,
+        rotary_old=cfg.rotary_old
+    )
+    model = Transformer(model_args)
+
+    return model
 
 class OpenLMModel(PreTrainedModel):
     config_class = OpenLMConfig
