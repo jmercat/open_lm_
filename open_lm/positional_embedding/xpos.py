@@ -34,7 +34,7 @@ class XPos(RotaryEmbedding):
         length = q.shape[1]
         min_pos = -length // 2
         max_pos = length + min_pos
-        scale = self.scale ** torch.arange(min_pos, max_pos, 1).view(-1, 1, 1).to(self.scale).div(self.scale_base)
+        scale = self.scale ** torch.arange(min_pos, max_pos, 1, device=self.scale.device).view(-1, 1, 1).div(self.scale_base)
         scale = scale[:, : q.shape[1], :, :].repeat(1, 1, 1, 2)
 
         return (

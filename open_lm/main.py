@@ -47,7 +47,7 @@ from open_lm.file_utils import (check_exists, get_string_for_epoch, pt_load,
 from open_lm.logger import setup_logging
 from open_lm.model import create_model
 from open_lm.params import parse_args
-from open_lm.scheduler import cosine_lr
+from open_lm.scheduler import cosine_lr, random_cosine_lr
 from open_lm.train import evaluate, train_one_epoch
 
 LATEST_CHECKPOINT_NAME = "epoch_latest.pt"
@@ -439,7 +439,7 @@ def main(args):
                 device_id=device,
                 mixed_precision=mp_policy,
                 cpu_offload=CPUOffload(offload_params=args.fsdp_cpu_offload),
-                use_orig_params=args.fsdp_use_orig_params,
+                use_orig_params=args.fsdp_use_orig_params or args.no_wd_on_norm or args.no_wd_on_bias,
                 limit_all_gathers=args.fsdp_limit_all_gathers,
                 **fsdp_kwargs,
             )
@@ -465,8 +465,8 @@ def main(args):
 
     if args.train_data or (args.dataset_metadata is not None):
         named_parameters = list(model.named_parameters())
-        no_decay_params = []  # to be potentially used later
-        params = [p for n, p in named_parameters if p.requires_grad]
+        no_decay_params = [p for n, p in named_parameters if p.requires_grad and ("norm" in n and args.no_wd_on_norm) or ("bias" in n and args.no_wd_on_bias) or ("embeddings" in n and args.no_wd_on_embeddings)]
+        params = [p for n, p in named_parameters if p.requires_grad and ("norm" not in n or not args.no_wd_on_norm) and ("bias" not in n or not args.no_wd_on_bias) and ("embeddings" not in n or not args.no_wd_on_embeddings)]
 
         optimizer = optim.AdamW(
             [
@@ -513,6 +513,15 @@ def main(args):
 
         if args.lr_scheduler == "cosine":
             scheduler = cosine_lr(
+                optimizer,
+                args.lr,
+                args.warmup,
+                total_steps,
+                args.lr_cooldown_end,
+                args.force_min_lr,
+            )
+        elif args.lr_scheduler == "random_cosine":
+            scheduler = random_cosine_lr(
                 optimizer,
                 args.lr,
                 args.warmup,
@@ -670,19 +679,19 @@ def copy_codebase(args):
 
 if __name__ == "__main__":
 
-    def shutdown_handler(signum, frame):
-        print("Manually shutting down torch distributed")
-        try:
-            dist.destroy_process_group()
-        except:
-            pass
-        exit(1)
+    # def shutdown_handler(signum, frame):
+    #     print("Manually shutting down torch distributed")
+    #     try:
+    #         dist.destroy_process_group()
+    #     except:
+    #         pass
+    #     exit(1)
 
-    try: 
-        main(sys.argv[1:])
-    except Exception as e:
-        shutdown_handler(None, None)
-        raise e
-    # main(sys.argv[1:])
+    # try: 
+    #     main(sys.argv[1:])
+    # except Exception as e:
+    #     shutdown_handler(None, None)
+    #     raise e
+    main(sys.argv[1:])
     
     # signal.signal(signal.SIGTERM, shutdown_handler)
