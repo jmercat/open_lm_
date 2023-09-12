@@ -13,6 +13,10 @@ FROM 763104351884.dkr.ecr.us-east-1.amazonaws.com/pytorch-training:2.0.1-gpu-py3
 RUN rm /opt/conda/lib/libcurl.so.4
 
 ENV PATH="/opt/ml/code:${PATH}"
+ENV PYTHONPATH="/opt/ml/code:${PYTHONPATH}"
+ENV PYTHONPATH="/opt/ml/code/external/kiji:${PYTHONPATH}"
+ENV PYTHONPATH="/opt/ml/code/external/kiji/eval:${PYTHONPATH}"
+ENV PYTHONPATH="/opt/ml/code/external/kiji/eval/lm_eval:${PYTHONPATH}"
 
 # this environment variable is used by the SageMaker PyTorch container to determine our user code directory.
 ENV SAGEMAKER_SUBMIT_DIRECTORY /opt/ml/code
@@ -21,9 +25,7 @@ ENV SAGEMAKER_SUBMIT_DIRECTORY /opt/ml/code
 COPY . /opt/ml/code/
 
 RUN pip install -r /opt/ml/code/requirements.txt
-RUN pip install -e /opt/ml/code/
-# # Prevent sagemaker from installing requirements again.
-# RUN rm /opt/ml/code/setup.py
+
 RUN rm /opt/ml/code/requirements.txt
 
 # Defines a script entrypoint 

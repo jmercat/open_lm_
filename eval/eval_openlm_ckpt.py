@@ -102,6 +102,8 @@ def main():
     print("Loading checkpoint from disk")
     checkpoint = torch.load(args.checkpoint)
 
+    
+
     print("Loading model into the right classes")
     open_lm = OpenLMforCausalLM(OpenLMConfig(create_params(args)))
     tokenizer = GPTNeoXTokenizerFast.from_pretrained("EleutherAI/gpt-neox-20b")
