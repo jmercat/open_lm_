@@ -68,7 +68,7 @@ class Params:
     positional_embedding_type: str = "rotary"
 
 
-def xformers_attn(queries, keys, values, is_causal):
+def xformers_attn(queries, keys, values, causal):
     # xformers assumes q, k, v are [batch, seq_len, heads, embed_dim]
     mask = None
     if causal:
@@ -94,6 +94,7 @@ class CustomAttn(nn.Module):
             raise RuntimeError(f"Unknown positional embedding type {args.positional_embedding_type}")
 
         self.attn_fn = flash_attn_func
+        # self.attn_fn = xformers_attn
         self.apply_qk_norm = args.apply_qk_norm
 
         # initialize weights by trunc_normal(1/sqrt(fan_in))

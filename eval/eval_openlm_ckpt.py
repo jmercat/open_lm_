@@ -98,6 +98,8 @@ def main():
     with open(args.model_config, 'r') as f:
         model_cfg = json.load(f)
 
+    
+
     print("Loading model into the right classes")
     open_lm = OpenLMforCausalLM(OpenLMConfig(**model_cfg))
     tokenizer = GPTNeoXTokenizerFast.from_pretrained("EleutherAI/gpt-neox-20b")

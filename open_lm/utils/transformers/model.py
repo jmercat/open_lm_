@@ -19,7 +19,7 @@ def create_model(cfg):
         weight_tying=cfg.weight_tying,
         norm_type=get_norm_class(cfg),
         apply_qk_norm=cfg.qk_norm,
-        rotary_old=cfg.rotary_old
+        positional_embedding_type=cfg.positional_embedding_type
     )
     model = Transformer(model_args)
 

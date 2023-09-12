@@ -1,7 +1,7 @@
-epoch: 1.25T
+epoch: 0.16T
 dataset: bigdata
 num_params: 160m
-max_seq_len: 512
+max_seq_len: 2048
 seed: 1
 precision: fp32
 
@@ -21,6 +21,7 @@ model:
 load_path: # Add your (optional) Composer checkpoint path here!
 
 device_eval_batch_size: 8
+model_norm: gain_only_layer_norm
 
 # FSDP config for model sharding
 fsdp_config:
