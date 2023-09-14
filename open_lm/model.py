@@ -68,7 +68,7 @@ class Params:
     rotary_old: bool = False
 
 
-def xformers_attn(queries, keys, values, is_causal):
+def xformers_attn(queries, keys, values, causal):
     # xformers assumes q, k, v are [batch, seq_len, heads, embed_dim]
     mask = None
     if causal:
