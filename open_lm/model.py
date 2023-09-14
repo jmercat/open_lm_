@@ -65,7 +65,7 @@ class Params:
     norm_type: nn.Module = nn.LayerNorm
     apply_qk_norm: bool = False
     attention_dropout: float = 0.0
-    positional_embedding_type: str = "old_rotary"
+    positional_embedding_type: str = "rotary"
 
 
 def xformers_attn(queries, keys, values, causal, dropout_p=0.0):
