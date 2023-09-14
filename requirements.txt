@@ -10,4 +10,14 @@ boto3==1.26.90
 Pillow
 zstandard
 llm-foundry
-sagemaker_ssh_helper
+Cython
+packaging
+ninja
+flash-attn
+
+#for kiji eval
+black
+evaluate
+openai
+peft
+pymongo

@@ -64,16 +64,16 @@ class Params:
     weight_tying: bool = False
     norm_type: nn.Module = nn.LayerNorm
     apply_qk_norm: bool = False
-    attention_dropout: float = 0.1
-    positional_embedding_type: str = "rotary"
+    attention_dropout: float = 0.0
+    positional_embedding_type: str = "old_rotary"
 
 
-def xformers_attn(queries, keys, values, causal):
+def xformers_attn(queries, keys, values, causal, dropout_p=0.0):
     # xformers assumes q, k, v are [batch, seq_len, heads, embed_dim]
     mask = None
     if causal:
         mask = xops.LowerTriangularMask()
-    return xops.memory_efficient_attention(queries, keys, values, attn_bias=mask)
+    return xops.memory_efficient_attention(queries, keys, values, attn_bias=mask, p=dropout_p)
 
 
 class CustomAttn(nn.Module):
@@ -83,6 +83,7 @@ class CustomAttn(nn.Module):
         self.head_dim = args.dim // args.n_heads
         self.in_proj = nn.Linear(args.dim, 3 * args.n_heads * self.head_dim, bias=False)
         self.out_proj = nn.Linear(args.n_heads * self.head_dim, args.dim, bias=False)
+        self.dropout = args.attention_dropout
 
         if args.positional_embedding_type == "rotary":
             self.pos_embed = RotaryWithCast(self.head_dim, args.seq_len)
@@ -93,8 +94,8 @@ class CustomAttn(nn.Module):
         else:
             raise RuntimeError(f"Unknown positional embedding type {args.positional_embedding_type}")
 
-        self.attn_fn = flash_attn_func
-        # self.attn_fn = xformers_attn
+        # self.attn_fn = flash_attn_func
+        self.attn_fn = xformers_attn
         self.apply_qk_norm = args.apply_qk_norm
 
         # initialize weights by trunc_normal(1/sqrt(fan_in))
@@ -137,7 +138,7 @@ class CustomAttn(nn.Module):
 
         queries, keys, vals = self.pos_embed(queries, keys, vals)
 
-        output = self.attn_fn(queries, keys, vals, causal=is_causal)
+        output = self.attn_fn(queries, keys, vals, causal=is_causal, dropout_p=self.dropout)
 
         output = output.view(batchsize, seqlen, -1)
 

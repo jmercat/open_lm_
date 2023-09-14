@@ -8,5 +8,6 @@
     "weight_tying": false,
     "positional_embedding_type": "old_rotary",
     "model_norm": "default_layer_norm",
-    "qk_norm": false
+    "qk_norm": false,
+    "attention_dropout": 0
 }

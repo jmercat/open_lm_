@@ -1,6 +1,6 @@
-epoch: 0.16T
+epoch: 1.25T
 dataset: bigdata
-num_params: 160m
+num_params: 1B
 max_seq_len: 2048
 seed: 1
 precision: fp32
@@ -10,7 +10,7 @@ tokenizer:
   # name: [Add name from memory]
   pretrained_model_name_or_path: 
   kwargs:
-    model_max_length: 512
+    model_max_length: 2048
 
 model:
   name: open_lm
@@ -20,8 +20,7 @@ model:
 
 load_path: # Add your (optional) Composer checkpoint path here!
 
-device_eval_batch_size: 8
-model_norm: gain_only_layer_norm
+device_eval_batch_size: 32
 
 # FSDP config for model sharding
 fsdp_config:
@@ -31,9 +30,9 @@ fsdp_config:
 
 icl_tasks:
 -
-  label: mmlu
-  dataset_uri: local_data/mmlu.jsonl # ADD YOUR OWN DATASET URI
+  label: hellaswag
+  dataset_uri: local_data/hellaswag.jsonl # ADD YOUR OWN DATASET URI
   num_fewshot: [0]
   icl_task_type: multiple_choice
   continuation_delimiter: 'Answer: ' # this separates questions from answers
-  has_categories: true
+  has_categories: false

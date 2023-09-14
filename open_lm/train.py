@@ -219,7 +219,7 @@ def train_one_epoch(
     # end for
     return True
 
-
+@torch.no_grad()
 def evaluate(model, data, start_epoch, args, writer):
     """
     evaluates perplexity on validation data
