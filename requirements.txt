@@ -15,3 +15,14 @@ datasets
 huggingface_hub
 flash_attn
 sagemaker_ssh_helper
+Cython
+packaging
+ninja
+flash-attn
+
+#for kiji eval
+black
+evaluate
+openai
+peft
+pymongo

@@ -1,1 +1,8 @@
 checkpoints
+data
+wandb
+.vscode
+logs
+preproc_data
+results
+

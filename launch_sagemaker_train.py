@@ -134,9 +134,6 @@ def main_after_setup_move(args):
         "lr-cooldown-end": 3e-5,
         "grad-checkpointing": True,
         "dataset-resampled": True,
-        "lr-scheduler": "cosine",
-        "no-wd-on-norm": True,
-        "no-wd-on-embeddings": True,
     }
 
 
