@@ -24,6 +24,8 @@ ENV SAGEMAKER_SUBMIT_DIRECTORY /opt/ml/code
 # /opt/ml and all subdirectories are utilized by SageMaker, use the /code subdirectory to store your user code.
 COPY . /opt/ml/code/
 
+RUN pip install -U ninja packaging
+RUN pip install --upgrade flash-attn --no-build-isolation
 RUN pip install -r /opt/ml/code/requirements.txt
 
 RUN rm /opt/ml/code/requirements.txt
