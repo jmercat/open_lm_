@@ -13,7 +13,7 @@ llm-foundry
 Cython
 packaging
 ninja
-flash-attn
+flash-attn>=2.2
 
 #for kiji eval
 black

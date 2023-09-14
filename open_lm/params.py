@@ -40,7 +40,6 @@ def parse_args(args):
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "--train-data",
-        nargs="+",
         type=str,
         help="Path to file(s) with training data. When using webdataset, multiple datasources can be combined using the `::` separator.",
     )
@@ -150,12 +149,27 @@ def parse_args(args):
     parser.add_argument("--beta2", type=float, default=None, help="Adam beta 2.")
     parser.add_argument("--eps", type=float, default=None, help="Adam epsilon.")
     parser.add_argument("--wd", type=float, default=0.2, help="Weight decay.")
-    parser.add_argument("--no-wd-on-norm", action="store_true", default=False,
-                        help="Do not apply weight decay on norm weights.")
-    parser.add_argument("--no-wd-on-bias", action="store_true", default=False,
-                        help="Do not apply weight decay on bias weights.")
-    parser.add_argument("--no-wd-on-embeddings", action="store_true", default=False,
-                        help="Do not apply weight decay on embeddings weights.")
+    parser.add_argument(
+        "--no-wd-on-norm", 
+        default=False, 
+        type=parse_bool, 
+        choices=[True, False],
+        help="Do not apply weight decay on norm weights."
+    )
+    parser.add_argument(
+        "--no-wd-on-bias", 
+        default=False, 
+        type=parse_bool, 
+        choices=[True, False],
+        help="Do not apply weight decay on bias weights."
+    )
+    parser.add_argument(
+        "--no-wd-on-embeddings", 
+        default=False, 
+        type=parse_bool, 
+        choices=[True, False],
+        help="Do not apply weight decay on embeddings weights."
+    )
     parser.add_argument(
         "--warmup", type=int, default=10000, help="Number of steps to warmup for."
     )
@@ -348,11 +362,6 @@ def parse_args(args):
         action="store_true",
     )
     parser.add_argument(
-        "--fsdp-hybrid-o2",
-        default=False,
-        action="store_true",
-    )
-    parser.add_argument(
         "--fsdp-checkpoint",
         default=False,
         type=parse_bool,
@@ -482,11 +491,6 @@ def parse_args(args):
         'Allows int8 training/inference, etc.'
     )
     parser.add_argument(
-        "--rotary-old",
-        type=parse_bool,
-        choices=[True, False],
-        default=False,
-        help="Use incorrect rotary embedding that is applied to the head dimension, which is default in xformers as of 09/01/23."
         "--attention-dropout",
         default=0.1,
         type=float,
@@ -506,8 +510,9 @@ def parse_args(args):
             "pipe:aws s3 cp s3://tri-ml-datasets/openlm/data/rpj_tokenized_upsampled_eleutherai/shard_{00000000..00099998}.tar -",
             "pipe:aws s3 cp s3://tri-ml-datasets/openlm/data/2T_no_rpj_tokenized_upsampled_25k_shard/shard_{00000000..00024998}.tar -"
         ]
+    if args.val_data == "val_openlm_mix_tri_s3":
         args.val_data = [
-            "pipe:aws s3 cp s3://tri-ml-datasets/openlm/data/val-perplexity/shard_00000000.tar"
+            "pipe:aws s3 cp s3://tri-ml-datasets/openlm/data/val-perplexity/shard_00000000.tar -"
         ]
     if args.train_data_mix_weights is not None:
         args.train_data_mix_weights = [float(x) for x in args.train_data_mix_weights.split("::")]

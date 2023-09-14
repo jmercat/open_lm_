@@ -131,6 +131,7 @@ dmypy.json
 .pyre/
 
 wandb
+*secret.env
 logs*
 *.out
 eval/*.jsonl
