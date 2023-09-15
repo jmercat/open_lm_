@@ -480,8 +480,6 @@ def main(args):
 
     # initialize datasets
     # use tokenizer=None because the data is already pre-tokenized.
-    if args.val_data is not None:
-        args.val_data = [args.val_data]
     data = get_data(
         args,
         epoch=start_epoch,
@@ -536,8 +534,9 @@ def main(args):
     if args.wandb and is_master(args):
         assert wandb is not None, "Please install wandb."
         logging.debug("Starting wandb.")
-        if args.val_data is not None:
+        if args.val_data:
             args.val_sz = data["val"].dataloader.num_samples
+        
         wandb.init(
             project=args.wandb_project_name,
             name=args.name,
@@ -546,7 +545,7 @@ def main(args):
             resume=None,
             config=vars(args),
         )
-        wandb.run.log_code(".")
+        wandb.run.log_code(".", lambda path: path.endshwith(".py") or "model_configs" in path)
         wandb.config.update(model_param_dict)
         if args.debug:
             wandb.watch(model, log="all")

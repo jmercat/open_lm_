@@ -66,6 +66,7 @@ class Params:
     apply_qk_norm: bool = False
     attention_dropout: float = 0.0
     positional_embedding_type: str = "rotary"
+    attention_type: str = "xformers"
 
 
 def xformers_attn(queries, keys, values, causal, dropout_p=0.0):
@@ -94,8 +95,14 @@ class CustomAttn(nn.Module):
         else:
             raise RuntimeError(f"Unknown positional embedding type {args.positional_embedding_type}")
 
-        # self.attn_fn = flash_attn_func
-        self.attn_fn = xformers_attn
+        if args.attention_type == "flash":
+            self.attn_fn = flash_attn_func
+        elif args.attention_type == "xformers":
+            self.attn_fn = xformers_attn
+        else:
+            print(f"Unknown attention type {args.attention_type}; defaulting to xformers")
+            self.attn_fn = xformers_attn
+    
         self.apply_qk_norm = args.apply_qk_norm
 
         # initialize weights by trunc_normal(1/sqrt(fan_in))
@@ -269,5 +276,6 @@ def create_model(args):
         apply_qk_norm=args.qk_norm,
         attention_dropout=args.attention_dropout,
         positional_embedding_type=cfg["positional_embedding_type"]
+        attention_type=cfg["attention_type"]
     )
     return Transformer(args)
