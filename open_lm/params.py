@@ -67,6 +67,7 @@ def parse_args(args):
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "--train-data",
+        nargs="+",
         type=str,
         help="Path to file(s) with training data. When using webdataset, multiple datasources can be combined using the `::` separator.",
     )
@@ -92,7 +93,8 @@ def parse_args(args):
     parser.add_argument(
         "--val-data",
         type=str,
-        default=None,
+        nargs="+",
+        default=[],
         help="Path to file(s) with validation data",
     )
     parser.add_argument(
@@ -543,15 +545,25 @@ def parse_args(args):
         if getattr(args, name) is None:
             setattr(args, name, val)
 
-    if args.train_data == "openlm_mix_tri_s3":
-        args.train_data = [
-            "pipe:aws s3 cp s3://tri-ml-datasets/openlm/data/rpj_tokenized_upsampled_eleutherai/shard_{00000000..00099998}.tar -",
-            "pipe:aws s3 cp s3://tri-ml-datasets/openlm/data/2T_no_rpj_tokenized_upsampled_25k_shard/shard_{00000000..00024998}.tar -"
-        ]
-    if args.val_data == "val_openlm_mix_tri_s3":
-        args.val_data = [
-            "pipe:aws s3 cp s3://tri-ml-datasets/openlm/data/val-perplexity/shard_00000000.tar -"
-        ]
+    print("Train data {args.train_data}")
+    for i in range(len(args.train_data)):
+        if args.train_data[i] == "openlm_mix_tri_s3":
+            args.train_data.remove("openlm_mix_tri_s3")
+            args.train_data.insert(
+                i,
+                "pipe:aws s3 cp s3://tri-ml-datasets/openlm/data/rpj_tokenized_upsampled_eleutherai/shard_{00000000..00099998}.tar -",
+            )
+            args.train_data.insert(
+                i+1,
+                "pipe:aws s3 cp s3://tri-ml-datasets/openlm/data/2T_no_rpj_tokenized_upsampled_25k_shard/shard_{00000000..00024998}.tar -"
+            )
+    for i in range(len(args.val_data)):
+        if args.val_data == "val_openlm_mix_tri_s3":
+            args.val_data.remove("val_openlm_mix_tri_s3")
+            args.val_data.insert(
+                i,
+                "pipe:aws s3 cp s3://tri-ml-datasets/openlm/data/val-perplexity/shard_00000000.tar -"
+            )
     if args.train_data_mix_weights is not None:
         args.train_data_mix_weights = [float(x) for x in args.train_data_mix_weights.split("::")]
 

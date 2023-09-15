@@ -1,4 +1,5 @@
 import jsonlines
+import ijson
 import glob
 import tiktoken
 import os
@@ -55,6 +56,9 @@ def get_item_reader(file_name):
     if file_name.endswith('.jsonl'):
         with jsonlines.open(file_name) as reader:
             yield reader
+    elif file_name.endswith('.json'):
+        with open(file_name) as f:
+            yield ijson.items(f, "item")
     else:
         dctx = zstd.ZstdDecompressor()
         with open(file_name, 'rb') as compressed_file:
@@ -134,35 +138,37 @@ def process_custom_files(file_list, buffer, enc, buffer_lock):
         print('Processing', file_name)
 
         with get_item_reader(file_name) as item_reader:
-            for list_item in item_reader:
-                for item in list_item:
-                    string = item['content']
-                    try:
-                        tokens = remaining_tokens + enc(string) + [EOT_TOKEN]
-                        remaining_tokens = []
-                    except:
-                        print('Failed to encode string.')
-                        continue
+            for item in item_reader:
+                string = item['content']
+                # remove first line if it contains a <..> flag
+                if string.strip().startswith('<'):
+                    string = string[string.find('\n')+1:]
+                try:
+                    tokens = remaining_tokens + enc(string) + [EOT_TOKEN]
+                    remaining_tokens = []
+                except:
+                    print('Failed to encode string.')
+                    continue
 
-                    for i in range(0, len(tokens), CHUNK_SIZE):
-                        chunk = tokens[i:i + CHUNK_SIZE]
-                        if len(chunk) < CHUNK_SIZE:
-                            remaining_tokens = chunk
-                        else:
-                            if len(buffer) > BUFFER_MAX:
-                                time.sleep(1)
-                                continue
+                for i in range(0, len(tokens), CHUNK_SIZE):
+                    chunk = tokens[i:i + CHUNK_SIZE]
+                    if len(chunk) < CHUNK_SIZE:
+                        remaining_tokens = chunk
+                    else:
+                        if len(buffer) > BUFFER_MAX:
+                            time.sleep(1)
+                            continue
 
-                            if buffer_lock.locked():
-                                if len(queue) < QUEUE_MAX:
-                                    queue.append(chunk)
-                                else:
-                                    time.sleep(1)
+                        if buffer_lock.locked():
+                            if len(queue) < QUEUE_MAX:
+                                queue.append(chunk)
                             else:
-                                if queue:
-                                    dump_queue_to_buffer()
-                                with buffer_lock:
-                                    buffer.append(chunk)
+                                time.sleep(1)
+                        else:
+                            if queue:
+                                dump_queue_to_buffer()
+                            with buffer_lock:
+                                buffer.append(chunk)
 
 def process_codeparrot_files(file_list, buffer, enc, buffer_lock):
     remaining_tokens = []
@@ -199,7 +205,7 @@ def process_codeparrot_files(file_list, buffer, enc, buffer_lock):
                             if len(queue) < QUEUE_MAX:
                                 queue.append(chunk)
                             else:
-                                time.sleep(1)
+                                time.sleep(SLEEP_TIME)
                         else:
                             if queue:
                                 dump_queue_to_buffer()
@@ -304,8 +310,8 @@ if __name__ == "__main__":
     parser.add_argument("--input-files", type=str, nargs="+")
     parser.add_argument("--output-dir", type=Path)
     parser.add_argument("--tokenizer", type=str, default="EleutherAI/gpt-neox-20b")
-    parser.add_argument("--num-workers", type=int, default=32)
-    parser.add_argument("--num-consumers", type=int, default=8)
+    parser.add_argument("--num-workers", type=int, default=16)
+    parser.add_argument("--num-consumers", type=int, default=16)
     parser.add_argument("--upload-to-s3", action='store_true')
     parser.add_argument("--custom-files", type=str, default="default")
 

@@ -6,8 +6,8 @@
     "vocab_size": 50432,
     "post_embed_norm": false,
     "weight_tying": false,
-    "positional_embedding_type": "old_rotary",
-    "model_norm": "default_layer_norm",
+    "positional_embedding_type": "rotary",
+    "attention_type": "flash",
     "qk_norm": false,
-    "attention_dropout": 0
+    "attention_dropout": 0.1
 }
