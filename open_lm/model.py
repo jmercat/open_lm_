@@ -275,7 +275,7 @@ def create_model(args):
         norm_type=get_norm_class(args),
         apply_qk_norm=args.qk_norm,
         attention_dropout=args.attention_dropout,
-        positional_embedding_type=cfg["positional_embedding_type"]
+        positional_embedding_type=cfg["positional_embedding_type"],
         attention_type=cfg["attention_type"]
     )
     return Transformer(args)

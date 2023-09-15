@@ -20,7 +20,7 @@ model:
 
 load_path: # Add your (optional) Composer checkpoint path here!
 
-device_eval_batch_size: 32
+device_eval_batch_size: 8
 
 # FSDP config for model sharding
 fsdp_config:
@@ -34,5 +34,3 @@ icl_tasks:
   dataset_uri: local_data/hellaswag.jsonl # ADD YOUR OWN DATASET URI
   num_fewshot: [0]
   icl_task_type: multiple_choice
-  continuation_delimiter: 'Answer: ' # this separates questions from answers
-  has_categories: false

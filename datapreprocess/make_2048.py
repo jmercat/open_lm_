@@ -1,5 +1,4 @@
 import jsonlines
-import ijson
 import glob
 import tiktoken
 import os
