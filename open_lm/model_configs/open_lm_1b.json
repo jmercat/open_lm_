@@ -5,5 +5,9 @@
     "seq_len": 2048,
     "vocab_size": 50432,
     "post_embed_norm": false,
-    "weight_tying": false
+    "weight_tying": false,
+    "model_norm": "default_layer_norm",
+    "qk_norm": false,
+    "attn_dropout": 0.0,
+    "rotary_old": true
 }
