@@ -395,11 +395,6 @@ def parse_args(args):
         choices=[True, False],
     )
     parser.add_argument(
-        "--fsdp-hybrid-o2",
-        default=False,
-        action="store_true",
-    )
-    parser.add_argument(
         "--fsdp-checkpoint",
         default=False,
         type=parse_bool,

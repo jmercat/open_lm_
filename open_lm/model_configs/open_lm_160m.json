@@ -7,5 +7,6 @@
     "post_embed_norm": false,
     "weight_tying": false,
     "positional_embedding_type": "rotary",
-    "attention_type": "flash"
+    "attention_type": "flash",
+    "attention_dropout": 0.1
 }

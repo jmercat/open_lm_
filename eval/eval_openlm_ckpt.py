@@ -31,7 +31,7 @@ def setup_for_distributed(is_master):
 
     __builtin__.print = print
 
-@torch.no_grad()
+
 def evaluate(model, tokenizer, cfg):
     cfg.dist_timeout = cfg.get('dist_timeout', 600.0)
 

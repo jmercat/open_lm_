@@ -294,7 +294,7 @@ def create_params(args):
         apply_qk_norm=args.qk_norm,
         ffn_type=args.ffn_type,
         attention_dropout=args.attention_dropout,
-        positional_embedding_type=cfg["positional_embedding_type"]
+        positional_embedding_type=cfg["positional_embedding_type"],
         attention_type=cfg["attention_type"]
     )
 
