@@ -553,7 +553,7 @@ def main(args):
             resume=None,
             config=vars(args),
         )
-        wandb.run.log_code(".", lambda path: path.endshwith(".py") or "model_configs" in path)
+        wandb.run.log_code(".", include_fn=lambda path: path.endswith(".py") or "model_configs" in path)
         wandb.config.update(model_param_dict)
         if args.debug:
             wandb.watch(model, log="all")
