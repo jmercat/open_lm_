@@ -359,6 +359,12 @@ def parse_args(args):
         choices=[True, False],
     )
     parser.add_argument(
+        "--fsdp-hybrid-o2",
+        default=False,
+        type=parse_bool,
+        choices=[True, False],
+    )
+    parser.add_argument(
         "--fsdp-checkpoint",
         default=False,
         type=parse_bool,
@@ -515,7 +521,7 @@ def parse_args(args):
                 "pipe:aws s3 cp s3://tri-ml-datasets/openlm/data/2T_no_rpj_tokenized_upsampled_25k_shard/shard_{00000000..00024998}.tar -"
             )
     for i in range(len(args.val_data)):
-        if args.val_data == "val_openlm_mix_tri_s3":
+        if args.val_data[i] == "val_openlm_mix_tri_s3":
             args.val_data.remove("val_openlm_mix_tri_s3")
             args.val_data.insert(
                 i,
