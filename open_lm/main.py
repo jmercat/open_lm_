@@ -121,14 +121,17 @@ def load_optimizer(args, model, optimizer, scaler):
     else:
         checkpoint = pt_load(args.resume, map_location="cpu")
     if "optimizer" in checkpoint:
-        if optimizer is not None:
-            osd = checkpoint["optimizer"]
-            if args.fsdp:
-                osd = FSDP.optim_state_dict_to_load(osd, model, optimizer)
-            optimizer.load_state_dict(osd)
-            logging.info(f"=> resuming optimizer")
-        if scaler is not None and "scaler" in checkpoint:
-            scaler.load_state_dict(checkpoint["scaler"])
+        try:
+            if optimizer is not None:
+                osd = checkpoint["optimizer"]
+                if args.fsdp:
+                    osd = FSDP.optim_state_dict_to_load(osd, model, optimizer)
+                optimizer.load_state_dict(osd)
+                logging.info(f"=> resuming optimizer")
+            if scaler is not None and "scaler" in checkpoint:
+                scaler.load_state_dict(checkpoint["scaler"])
+        except Exception as e:
+            logging.info(f"=> WARNING: failed to load optimizer: {e}, not resuming the optimizer.")
     else:
         logging.info(f"=> WARNING: not resuming optimizer.")
 

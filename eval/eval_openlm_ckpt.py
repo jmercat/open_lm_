@@ -107,6 +107,7 @@ def main():
     state_dict = checkpoint["state_dict"]
     state_dict = {x.replace("module.", ""): y for x, y in state_dict.items()}
     open_lm.model.load_state_dict(state_dict)
+    open_lm.model.eval()
 
     evaluate(open_lm, tokenizer, eval_cfg)
 

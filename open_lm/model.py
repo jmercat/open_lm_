@@ -3,6 +3,7 @@ import math
 import re
 from copy import deepcopy
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
 import torch
@@ -15,6 +16,7 @@ from open_lm.norms import get_norm_class
 from open_lm.positional_embedding.head_rotary import HeadRotaryWithCast
 from open_lm.positional_embedding.rotary import RotaryWithCast
 from open_lm.positional_embedding.xpos import XPosWithCast
+from open_lm.utils.transformers.custom_mha import custom_attn_func
 
 # from openclip
 _MODEL_CONFIG_PATHS = [Path(__file__).parent / f"model_configs/"]
@@ -99,6 +101,16 @@ class CustomAttn(nn.Module):
             self.attn_fn = flash_attn_func
         elif args.attention_type == "xformers":
             self.attn_fn = xformers_attn
+        elif args.attention_type == "relu":
+            # When adding custom activation functions, 
+            # make sure that the causal masking that sets some values to -inf
+            # is handled correctly by the activation function
+            # (e.g. relu, sigmoid, softmax all handle this correctly (0 at -inf) but tanh does not)
+            self.attn_fn = partial(custom_attn_func, activation=nn.ReLU())
+        elif args.attention_type == "sigmoid":
+            self.attn_fn = partial(custom_attn_func, activation=nn.Sigmoid())
+        elif args.attention_type == "softmax":
+            self.attn_fn = partial(custom_attn_func, activation=nn.Softmax()) 
         else:
             print(f"Unknown attention type {args.attention_type}; defaulting to xformers")
             self.attn_fn = xformers_attn

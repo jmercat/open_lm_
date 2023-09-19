@@ -13,6 +13,11 @@ class OpenLMConfig(PretrainedConfig):
         vocab_size: int = 50304,
         post_embed_norm: bool = False,
         weight_tying: bool = False,
+        attention_dropout: float = 0.0,
+        qk_norm: bool = False,
+        model_norm: str = "default_layer_norm",
+        attention_type: str = "xformers",
+        positional_embedding_type: str = "rotary",
         **kwargs
     ):
         # Used by huggingface transformers
@@ -25,6 +30,11 @@ class OpenLMConfig(PretrainedConfig):
         self.post_embed_norm = post_embed_norm
         self.weight_tying = weight_tying
         self.tie_word_embeddings = weight_tying
+        self.attention_dropout = attention_dropout
+        self.qk_norm = qk_norm
+        self.model_norm = model_norm
+        self.attention_type = attention_type
+        self.positional_embedding_type = positional_embedding_type
 
 
 
