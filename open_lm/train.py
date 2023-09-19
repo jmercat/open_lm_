@@ -253,7 +253,6 @@ def evaluate(model, data, start_epoch, args, writer):
 
         with autocast():
             inputs, targets = sample_chunk(texts, args.seq_len)
-
             out, _ = model(inputs)
             total_loss = loss(out.reshape(-1, args.vocab_size), targets.reshape(-1))
             losses_m.update(total_loss.item(), inputs.shape[0])
@@ -264,6 +263,7 @@ def evaluate(model, data, start_epoch, args, writer):
     # Save eval loss / etc.
     log_data = {
         "loss": losses_m.avg,
+        "perplexity": math.exp(losses_m.avg),
         "data_time": data_time_m.avg,
         "batch_time": batch_time_m.avg,
         "samples_per_second": sps_m.avg,
@@ -279,5 +279,9 @@ def evaluate(model, data, start_epoch, args, writer):
             assert wandb is not None, "Please install wandb."
             wandb.log({name: val, "epoch": start_epoch, "tokens": log_data["tokens"]})
     if is_master(args):
-        print(f"evaluation perplexity: {math.exp(losses_m.avg)}")
+        print(f"evaluation perplexity: {log_data['perplexity']:.3f}")
+        
+
+        
+    model.train()
     return log_data

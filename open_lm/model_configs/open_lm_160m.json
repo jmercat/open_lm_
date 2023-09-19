@@ -7,6 +7,8 @@
     "post_embed_norm": false,
     "weight_tying": false,
     "positional_embedding_type": "xpos",
-    "attention_type": "flash",
-    "attention_dropout": 0.1
+    "attention_type": "relu",
+    "attention_dropout": 0.0,
+    "qk_norm": false,
+    "model_norm": "gain_only_layer_norm"
 }
