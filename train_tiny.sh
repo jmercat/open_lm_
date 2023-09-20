@@ -1,6 +1,6 @@
 torchrun --nproc-per-node 3 -m open_lm.main   \
  --model open_lm_11m \
- --train-data ./preproc_data/2048-v1/0/shard-{0000000..0000039}.tar \
+ --train-data openlm_starcoder_python \
  --train-num-samples 1000000000 \
  --workers 8 \
  --dataset-resampled \
