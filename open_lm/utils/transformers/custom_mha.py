@@ -31,11 +31,13 @@ def custom_attn_func(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, activati
     # attn: [batchsize, n_heads, seqlen, seqlen]
     att = torch.einsum("bqhd,bkhd->bhqk", q, k) / coef
     if causal:
-        mask = nn.functional.dropout(torch.ones(att.shape[-2:]), p=dropout_p, training=q.requires_grad)
-        mask = ~torch.tril(mask, diagonal=1).bool()
+        mask = nn.functional.dropout(torch.ones(att.shape[-2:], device=q.device), p=dropout_p, training=q.requires_grad)
+        mask = ~torch.tril(mask).bool()
     else:
-        mask = ~nn.functional.dropout(torch.ones(att.shape[-2:]), p=dropout_p, training=q.requires_grad).bool()
+        mask = ~nn.functional.dropout(torch.ones(att.shape[-2:], device=q.device), p=dropout_p, training=q.requires_grad).bool()
+    mask = rearrange(mask, "q k -> () () q k")
     att.masked_fill_(mask, float("-inf"))
-    att = activation(att)
+    norm = (~mask).float().sum(dim=-1, keepdim=True)
+    att = activation(att/norm)
     output = torch.einsum("bhqk,bkhd->bqhd", att, v)
-    return output
+    return output.contiguous()

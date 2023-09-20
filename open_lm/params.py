@@ -563,7 +563,7 @@ def parse_args(args):
             args.train_data.remove("openlm_starcoder_python")
             args.train_data.insert(
                 i,
-                "pipe:aws s3 cp s3://tri-ml-datasets/openlm/data/starcoder_python/shard-{00000000..00001126}.tar -"
+                "pipe:aws s3 cp s3://tri-ml-datasets/openlm/data/starcoder_python/shard_{00000000..00001126}.tar -"
             )
     for i in range(len(args.val_data)):
         if args.val_data[i] == "val_openlm_mix_tri_s3":
