@@ -9,9 +9,13 @@ import torch
 from open_lm.positional_embedding.utils import apply_rotary_pos_emb
 
 
-class RotaryEmbedding(torch.nn.Module):
+class RotaryEmbeddingTrack(torch.nn.Module):
     """
-    The rotary position embeddings from RoFormer_ (Su et. al).
+    Variation of the rotary position embeddings from RoFormer_ (Su et. al).
+
+    This version differs from the original in that it uses a custom positon vector 
+    instead of assuming that the position is the same as the index of the token.
+
     A crucial insight from the method is that the query and keys are
     transformed by rotation matrices which depend on the relative positions.
 
@@ -21,7 +25,6 @@ class RotaryEmbedding(torch.nn.Module):
     .. _RoFormer: https://arxiv.org/abs/2104.09864
     .. _repo: https://github.com/ZhuiyiTechnology/roformer
     .. _GPT-NeoX: https://github.com/EleutherAI/gpt-neox
-
 
     .. warning: Please note that this embedding is not registered on purpose, as it is transformative
         (it does not create the embedding dimension) and will likely be picked up (imported) on a ad-hoc basis
@@ -88,8 +91,7 @@ class RotaryEmbedding(torch.nn.Module):
             apply_rotary_pos_emb(k, cos_positions, sin_positions, torch.ones_like(self._sin_cached)),
         )
 
-
-class RotaryWithCast(RotaryEmbedding):
+class RotaryTrackWithCast(RotaryEmbeddingTrack):
     def forward(self, q, k, v):
         q, k = super().forward(q, k)
         return q.to(v.dtype), k.to(v.dtype), v

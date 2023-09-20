@@ -12,8 +12,10 @@ from flash_attn import flash_attn_func
 from huggingface_hub import PyTorchModelHubMixin
 from torch import nn
 from torch.utils.checkpoint import checkpoint
+from einops import repeat
 
 from open_lm.norms import get_norm_class
+from open_lm.positional_embedding.rotary_track import RotaryTrackWithCast
 from open_lm.positional_embedding.head_rotary import HeadRotaryWithCast
 from open_lm.positional_embedding.rotary import RotaryWithCast
 from open_lm.positional_embedding.xpos import XPosWithCast
@@ -89,6 +91,7 @@ class CustomAttn(nn.Module):
         self.in_proj = nn.Linear(args.dim, 3 * args.n_heads * self.head_dim, bias=False)
         self.out_proj = nn.Linear(args.n_heads * self.head_dim, args.dim, bias=False)
         self.dropout = args.attention_dropout
+        self.track_pos = args.positional_embedding_type == "rotary_track"
 
         if args.positional_embedding_type == "rotary":
             self.pos_embed = RotaryWithCast(self.head_dim, args.seq_len)
@@ -96,6 +99,8 @@ class CustomAttn(nn.Module):
             self.pos_embed = HeadRotaryWithCast(self.head_dim, args.seq_len) 
         elif args.positional_embedding_type == "xpos":
             self.pos_embed = XPosWithCast(self.head_dim, args.n_heads, scale_base=args.seq_len)
+        elif args.positional_embedding_type == "rotary_track":
+            self.pos_embed = RotaryTrackWithCast(self.head_dim, args.seq_len)
         else:
             raise RuntimeError(f"Unknown positional embedding type {args.positional_embedding_type}")
 
@@ -146,7 +151,8 @@ class CustomAttn(nn.Module):
             else nn.Identity()
         )
 
-    def forward(self, x: torch.Tensor, is_causal=True):
+    def forward(self, x: torch.Tensor, position: torch.Tensor=None, is_causal=True):
+        assert position is not None or not self.track_pos, "Positional embedding with rotary_track requires position tensor"
         batchsize, seqlen, _ = x.shape
         queries, keys, vals = self.in_proj(x).chunk(3, dim=-1)
 
@@ -156,14 +162,26 @@ class CustomAttn(nn.Module):
         queries = queries.view(batchsize, seqlen, self.n_heads, self.head_dim)
         keys = keys.view(batchsize, seqlen, self.n_heads, self.head_dim)
         vals = vals.view(batchsize, seqlen, self.n_heads, self.head_dim)
+        if self.track_pos:
+            position = repeat(position, "b s -> b s h ()", h=self.n_heads).to(vals.device)
+            vals = torch.cat([vals, position], dim=-1)
 
         queries, keys, vals = self.pos_embed(queries, keys, vals)
 
         output = self.attn_fn(queries, keys, vals, causal=is_causal, dropout_p=self.dropout)
 
+        if self.track_pos:
+            # There could be a finer tracking of position, but this is the simplest
+            # One could also try to weight the position in the same way that out_proj weights the heads.
+            position = output[..., -1].mean(-1)
+            output = output[..., :-1]
+
         output = output.view(batchsize, seqlen, -1)
 
-        return self.out_proj(output)
+        if self.track_pos:
+            return self.out_proj(output), position
+        else:
+            return self.out_proj(output)
 
 
 class Block(nn.Module):
@@ -172,6 +190,7 @@ class Block(nn.Module):
         self.n_heads = args.n_heads
         self.dim = args.dim
         self.head_dim = args.dim // args.n_heads
+        self.track_pos = args.positional_embedding_type == "rotary_track"
         self.attention = CustomAttn(layer_id, args)
 
         if args.ffn_type == "swiglu":
@@ -217,11 +236,18 @@ class Block(nn.Module):
             std = std / math.sqrt(2 * (layer_id + 1))
             torch.nn.init.trunc_normal_(self._ff_w2.weight, std=std, a=-3 * std, b=3 * std)
 
-    def forward(self, x):
-        h = x + self.attention(self.attention_norm(x), is_causal=True)
+    def forward(self, x, position=None):
+        assert position is not None or not self.track_pos, "Positional embedding with rotary_track requires position tensor"
+        if self.track_pos:
+            h, position = self.attention(self.attention_norm(x), position, is_causal=True)
+        else:
+            h = self.attention(self.attention_norm(x), is_causal=True)
+        h = x + h
         out = h + self.feed_forward(self.ffn_norm(h))
-        return out
-
+        if self.track_pos:
+            return out, position
+        else:
+            return out
 
 class Transformer(nn.Module, PyTorchModelHubMixin):
     def __init__(self, params):
@@ -242,6 +268,10 @@ class Transformer(nn.Module, PyTorchModelHubMixin):
         self.weight_tying = params.weight_tying
 
         self.tok_embeddings = nn.Embedding(params.vocab_size, params.dim)
+        
+        self.track_pos = params.positional_embedding_type == "rotary_track"
+        if self.track_pos:
+            self.initial_pos = nn.Parameter(torch.arange(0, params.seq_len).unsqueeze(0), requires_grad=False)
 
         self.layers = torch.nn.ModuleList()
         for layer_id in range(params.n_layers):
@@ -274,11 +304,19 @@ class Transformer(nn.Module, PyTorchModelHubMixin):
         x = self.tok_embeddings(input)
         x = self.post_embed_norm(x)
 
-        for layer in self.layers:
-            if self.grad_checkpointing:
-                x = checkpoint(layer, x)
-            else:
-                x = layer(x)
+        if self.track_pos:
+            pos = self.initial_pos.clone().repeat(x.shape[0], 1)
+            for layer in self.layers:
+                if self.grad_checkpointing:
+                    x, pos = checkpoint(layer, x, pos)
+                else:
+                    x, pos = layer(x, pos)
+        else:
+            for layer in self.layers:
+                if self.grad_checkpointing:
+                    x = checkpoint(layer, x)
+                else:
+                    x = layer(x)
 
         x = self.norm(x)
         output = self.output(x)

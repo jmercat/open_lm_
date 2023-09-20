@@ -6,6 +6,6 @@
     "vocab_size": 50432,
     "post_embed_norm": false,
     "weight_tying": false,
-    "positional_embedding_type": "xpos",
+    "positional_embedding_type": "rotary_track",
     "attention_type": "relu"
 }
