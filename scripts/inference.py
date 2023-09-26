@@ -120,7 +120,7 @@ class ModelArgs:
             setattr(self, k, v)  
 
 def get_generator(checkpoint: str, params: str):
-    print("Loading checkpoint from disk")
+    print(f"Loading checkpoint {checkpoint} from disk")
     checkpoint = torch.load(checkpoint)
     print("Loading model into the right classes")
     open_lm = create_model(ModelArgs(params))

@@ -7,9 +7,10 @@ from typing import Tuple
 import torch
 
 from open_lm.positional_embedding.utils import apply_rotary_pos_emb
+from open_lm.positional_embedding.rotary import RotaryEmbedding
 
 
-class RotaryEmbeddingTrack(torch.nn.Module):
+class RotaryEmbeddingTrack(RotaryEmbedding):
     """
     Variation of the rotary position embeddings from RoFormer_ (Su et. al).
 
@@ -30,16 +31,6 @@ class RotaryEmbeddingTrack(torch.nn.Module):
         (it does not create the embedding dimension) and will likely be picked up (imported) on a ad-hoc basis
     """
 
-    def __init__(self, dim_model: int, *_, **__):
-        super().__init__()
-        # Generate and save the inverse frequency buffer (non trainable)
-        inv_freq = 1.0 / (10000 ** (torch.arange(0, dim_model, 2).float() / dim_model))
-        self.register_buffer("inv_freq", inv_freq)
-
-        self._seq_len_cached = None
-        self._cos_cached = None
-        self._sin_cached = None
-
     def _update_cos_sin_tables(self, x, seq_dimension=1):
         seq_len = x.shape[seq_dimension]
 
@@ -59,8 +50,30 @@ class RotaryEmbeddingTrack(torch.nn.Module):
 
             self._cos_cached = emb.cos()[None, :, None, :].to(x.dtype)
             self._sin_cached = emb.sin()[None, :, None, :].to(x.dtype)
+            # Adding 0 because q, k, are padded with 0s
+            # such that they are the same dimension as v 
+            # that is concatenated with the positions
+            self._cos_cached = torch.cat([self._cos_cached, torch.zeros_like(self._cos_cached[..., -1:])], dim=-1).contiguous()
+            self._sin_cached = torch.cat([self._sin_cached, torch.zeros_like(self._sin_cached[..., -1:])], dim=-1).contiguous()
 
         return self._cos_cached, self._sin_cached
+    
+    def get_fractional_positions(self, positions, num_heads):
+        batch, seq_len = positions.shape[:2]
+        cos_dim = self._cos_cached.shape[-1]
+        positions_seq = positions.float()*(seq_len-1)
+        positions_c = torch.ceil(positions_seq).expand(batch, seq_len, num_heads, cos_dim)
+        positions_f = torch.floor(positions_seq).expand(batch, seq_len, num_heads, cos_dim)
+        # Gather the cos and sin values for the positions and interpolate for the float positions
+        cos_positions_c = torch.gather(self._cos_cached.expand(batch, seq_len, num_heads, cos_dim), 1, positions_c.to(torch.long))
+        sin_positions_c = torch.gather(self._sin_cached.expand(batch, seq_len, num_heads, cos_dim), 1, positions_c.to(torch.long))
+        cos_positions_f = torch.gather(self._cos_cached.expand(batch, seq_len, num_heads, cos_dim), 1, positions_f.to(torch.long))
+        sin_positions_f = torch.gather(self._sin_cached.expand(batch, seq_len, num_heads, cos_dim), 1, positions_f.to(torch.long))
+        cos_positions = cos_positions_c + (positions_seq - positions_f) * (cos_positions_f - cos_positions_c)
+        sin_positions = sin_positions_c + (positions_seq - positions_f) * (sin_positions_f - sin_positions_c)
+        
+        return cos_positions, sin_positions
+
 
     def forward(
         self, q: torch.Tensor, k: torch.Tensor, positions: torch.Tensor
@@ -76,22 +89,14 @@ class RotaryEmbeddingTrack(torch.nn.Module):
             k
         )
 
-        positions_c = torch.ceil(positions).to(torch.long)
-        positions_f = torch.floor(positions).to(torch.long)
-        # Gather the cos and sin values for the positions and interpolate for the float positions
-        cos_positions_c = torch.gather(self._cos_cached, 1, positions_c)
-        sin_positions_c = torch.gather(self._sin_cached, 1, positions_c)
-        cos_positions_f = torch.gather(self._cos_cached, 1, positions_f)
-        sin_positions_f = torch.gather(self._sin_cached, 1, positions_f)
-        cos_positions = cos_positions_c + (positions - positions_f)[:, :, None, None] * (cos_positions_f - cos_positions_c)
-        sin_positions = sin_positions_c + (positions - positions_f)[:, :, None, None] * (sin_positions_f - sin_positions_c)
-
+        cos_positions, sin_positions = self.get_fractional_positions(positions, k.shape[2])
+        
         return (
             apply_rotary_pos_emb(q, cos_positions, sin_positions, torch.ones_like(self._cos_cached)),
             apply_rotary_pos_emb(k, cos_positions, sin_positions, torch.ones_like(self._sin_cached)),
         )
 
 class RotaryTrackWithCast(RotaryEmbeddingTrack):
-    def forward(self, q, k, v):
-        q, k = super().forward(q, k)
+    def forward(self, q, k, v, positions):
+        q, k = super().forward(q, k, positions)
         return q.to(v.dtype), k.to(v.dtype), v

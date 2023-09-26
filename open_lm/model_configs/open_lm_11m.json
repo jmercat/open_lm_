@@ -7,5 +7,5 @@
     "post_embed_norm": false,
     "weight_tying": false,
     "positional_embedding_type": "rotary_track",
-    "attention_type": "relu"
+    "attention_type": "xformers"
 }

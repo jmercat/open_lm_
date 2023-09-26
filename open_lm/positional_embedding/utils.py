@@ -9,7 +9,6 @@ def rotate_half(x):
 @torch.jit.script
 def apply_rotary_pos_emb(x, cos, sin, scale):
     # NOTE: This could probably be moved to Triton
-
     # Handle a possible sequence length mismatch in between q and k
     cos = cos[:, : x.shape[1], :, :]*scale
     sin = sin[:, : x.shape[1], :, :]*scale

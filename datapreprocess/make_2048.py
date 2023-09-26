@@ -269,6 +269,8 @@ def main(input_files, output_dir, tokenizer="EleutherAI/gpt-neox-20b", num_worke
         process_fct = process_codeparrot_files
     elif custom_files == "custom":
         process_fct = process_custom_files
+    elif custom_files == "codealpaca":
+        process_fct = process_codealpaca_files
     else:
         process_fct = process_files
 

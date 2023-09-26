@@ -142,3 +142,4 @@ out*
 preproc_data*
 eval/*_tmp
 checkpoints/
+data

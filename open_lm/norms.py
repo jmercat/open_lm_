@@ -99,7 +99,6 @@ class RmsNorm(nn.Module):
     def __init__(
         self,
         normalized_shape: Union[int, List[int], Size],
-        use_bias: bool = True,
         eps: float = 1e-6,
         device=None,
         dtype=None,
@@ -113,12 +112,7 @@ class RmsNorm(nn.Module):
         self.normalized_shape = tuple(normalized_shape)  # type: ignore[arg-type]
         self.eps = eps
         self.weight = Parameter(torch.empty(self.normalized_shape, **factory_kwargs))
-        if use_bias:
-            self.bias = Parameter(
-                torch.empty(self.normalized_shape, **factory_kwargs)
-            )
-        else:
-            self.register_parameter("bias", torch.zeros(1))
+            
         self.reset_parameters()
 
     def _norm(self, x):
@@ -127,12 +121,11 @@ class RmsNorm(nn.Module):
     def forward(self, x):
         output = self._norm(x.float()).type_as(x)
 
-        return output * self.weight + self.bias
+        return output * self.weight
 
     def reset_parameters(self) -> None:
         with torch.no_grad():
             self.weight.fill_(1.0)
-            self.bias.zero_()
 
     def extra_repr(self) -> str:
         return "{normalized_shape}, eps={eps} ".format(**self.__dict__)
@@ -152,8 +145,5 @@ def get_norm_class(model_norm):
         return partial(LayerNorm, elementwise_gain=False, elementwise_bias=False)
     elif model_norm == "rms_norm":
         return RmsNorm
-    elif model_norm == "gain_only_rms_norm":
-        return partial(RmsNorm, use_bias=False)
-
     else:
         raise ValueError(f"Unsupported model-norm: {model_norm}")

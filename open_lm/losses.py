@@ -19,7 +19,11 @@ class CrossEntropyLossWithZLoss(CrossEntropyLoss):
         )
         self.eps = eps
 
-    def forward(self, input: Tensor, target: Tensor) -> Tensor:
+    def forward(self, input: Tensor, target: Tensor, mask: Tensor=None) -> Tensor:
+        if mask is not None:
+            feature_dim = input.size(-1)
+            input = torch.masked_select(input, mask).view(-1, feature_dim)
+            target = torch.masked_select(target, mask).view(-1, feature_dim)
         return super().forward(input, target) + self.eps * torch.square(
             torch.logsumexp(input, dim=-1).mean()
         )

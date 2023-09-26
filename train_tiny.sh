@@ -1,10 +1,10 @@
-torchrun --nproc-per-node 3 -m open_lm.main   \
+torchrun --nproc-per-node 2 -m open_lm.main   \
  --model open_lm_11m \
  --train-data openlm_starcoder_python \
  --train-num-samples 1000000000 \
  --workers 8 \
  --dataset-resampled \
- --precision amp_bfloat16 \
+ --precision float8 \
  --batch-size 24 \
  --grad-checkpointing \
  --log-every-n-steps 100 \

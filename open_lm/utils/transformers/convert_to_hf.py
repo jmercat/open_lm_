@@ -1,7 +1,7 @@
 import argparse
-from utils.transformers.model import OpenLMModel
+from open_lm.utils.transformers.model import OpenLMModel
 from transformers import GPTNeoXTokenizerFast
-from utils.transformers.config import OpenLMConfig
+from open_lm.utils.transformers.config import OpenLMConfig
 import torch
 import json
 
