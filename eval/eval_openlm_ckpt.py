@@ -103,14 +103,14 @@ def main():
     checkpoint = torch.load(args.checkpoint)
 
     
-
     print("Loading model into the right classes")
     open_lm = OpenLMforCausalLM(OpenLMConfig(create_params(args)))
     tokenizer = GPTNeoXTokenizerFast.from_pretrained("EleutherAI/gpt-neox-20b")
 
     state_dict = checkpoint["state_dict"]
     state_dict = {x.replace("module.", ""): y for x, y in state_dict.items()}
-    open_lm.model.load_state_dict(state_dict)
+    state_dict = {x.replace("initial_pos", "discarded_pos"): y for x, y in state_dict.items()}
+    open_lm.model.load_state_dict(state_dict, strict=False)
     open_lm.model.eval()
 
     evaluate(open_lm, tokenizer, eval_cfg)

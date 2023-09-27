@@ -170,12 +170,15 @@ class CustomAttn(nn.Module):
         keys = keys.view(batchsize, seqlen, self.n_heads, self.head_dim)
         vals = vals.view(batchsize, seqlen, self.n_heads, self.head_dim)
         if self.track_pos:
-            positions = repeat(positions, "b s -> b s h ()", h=self.n_heads).to(vals.dtype).detach()
+            positions = repeat(positions, "b s -> b s h ()", h=self.n_heads).type_as(vals).detach()[:, :vals.shape[1]]
             vals = torch.cat([vals, positions], dim=-1)
             queries = torch.cat([queries, torch.zeros(batchsize, seqlen, self.n_heads, 1, device=queries.device)], dim=-1)
             keys = torch.cat([keys, torch.zeros(batchsize, seqlen, self.n_heads, 1, device=keys.device)], dim=-1)
             queries, keys, vals = self.pos_embed(queries, keys, vals, positions=positions)
-            output = self.attn_fn(queries, keys, vals, causal=is_causal, dropout_p=self.dropout)
+            try:
+                output = self.attn_fn(queries, keys, vals, causal=is_causal, dropout_p=self.dropout)
+            except:
+                output = self.attn_fn(queries.type(torch.bfloat16), keys.type(torch.bfloat16), vals.type(torch.bfloat16), causal=is_causal, dropout_p=self.dropout).type_as(vals)
             # There could be a finer tracking of position, but this is the simplest
             # One could also try to weight the position in the same way that out_proj weights the heads.
             positions = output[..., -1].mean(-1)
@@ -281,7 +284,7 @@ class Transformer(nn.Module, PyTorchModelHubMixin):
         
         self.track_pos = params.positional_embedding_type.endswith("_track")
         if self.track_pos:
-            initial_pos = torch.arange(0, params.seq_len-1).unsqueeze(0).float()/(params.seq_len-1)
+            initial_pos = torch.arange(0, params.seq_len).unsqueeze(0).float()/params.seq_len
             self.register_buffer("initial_pos", initial_pos)
 
         self.layers = torch.nn.ModuleList()
@@ -316,7 +319,7 @@ class Transformer(nn.Module, PyTorchModelHubMixin):
         x = self.post_embed_norm(x)
 
         if self.track_pos:
-            pos = self.initial_pos.clone().repeat(x.shape[0], 1)
+            pos = self.initial_pos.clone().repeat(x.shape[0], 1)[:, :x.shape[1]]
             for layer in self.layers:
                 if self.grad_checkpointing:
                     x, pos = checkpoint(layer, x, pos.detach())

@@ -1,5 +1,6 @@
 # SageMaker PyTorch image
 FROM 763104351884.dkr.ecr.us-east-1.amazonaws.com/pytorch-training:2.0.1-gpu-py310-cu118-ubuntu20.04-sagemaker
+# FROM sagemaker_cuda12
 
 # Run custom installation of libraries
 # RUN pip install xxx
@@ -33,3 +34,4 @@ RUN rm /opt/ml/code/requirements.txt
 # Defines a script entrypoint 
 ENV SAGEMAKER_PROGRAM open_lm/main.py
 
+WORKDIR /opt/ml/code
