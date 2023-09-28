@@ -1,9 +1,9 @@
 # torchrun --nproc-per-node 3 -m scripts.eval \
-for i in {1..10}
+for i in {10..10}
 do
     echo "Running epoch $i"
     python scripts/eval_ppl.py \
-    --wandb-id tri/lm1/jean-openlm-2023-09-21-03-30-42-708-zk7ht9-algo-1 \
+    --wandb-id tri/lm1/achal-dave-openlm-2023-09-07-22-21-15-121-vglany-algo-1 \
     --epoch $i \
     --val-data ./data/shard_00000000.tar \
     --workers 2 \

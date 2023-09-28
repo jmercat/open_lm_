@@ -2,6 +2,7 @@ import wandb
 import argparse
 import subprocess
 import json
+import os
 
 def download_checkpoint(path="./checkpoints/auto-download/"):
     parser = argparse.ArgumentParser()
@@ -40,9 +41,15 @@ def download_checkpoint(path="./checkpoints/auto-download/"):
     for key, value in model_args.items():
         if key == "hidden_dim":
             run_key = "dim"
+            print(run.config.keys())
         else:
             run_key = key
-        model_args[key] = run.config[run_key]
+        try:
+            model_args[key] = run.config[run_key]
+        except:
+            print(f"Key {key} not found in run config, using the value from the model config.")
+            model_args[key] = json.load(open(os.path.join("open_lm", "model_configs", run.config["model"]+".json"), "r"))[key]
+
     json.dump(model_args, open("open_lm/model_configs/downloaded_config.json", "w"))
 
     assert("--model" not in others), "Model should not be specified in the command line arguments, it is automatically set."
