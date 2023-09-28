@@ -185,7 +185,10 @@ class CustomAttn(nn.Module):
             output = output[..., :-1].contiguous()
         else:
             queries, keys, vals = self.pos_embed(queries, keys, vals)
-            output = self.attn_fn(queries, keys, vals, causal=is_causal, dropout_p=self.dropout)            
+            try:
+                output = self.attn_fn(queries, keys, vals, causal=is_causal, dropout_p=self.dropout)
+            except:
+                output = self.attn_fn(queries.type(torch.bfloat16), keys.type(torch.bfloat16), vals.type(torch.bfloat16), causal=is_causal, dropout_p=self.dropout).type_as(vals)     
 
         output = output.view(batchsize, seqlen, -1)
 

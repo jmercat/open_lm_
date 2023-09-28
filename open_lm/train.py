@@ -99,18 +99,15 @@ def train_one_epoch(
         texts = torch.LongTensor(texts).to(device)
         data_time_m.update(time.time() - end)
         optimizer.zero_grad()
-        seq_len, accum_freq, accum_batch = sequence_length_scheduler(step)
+        seq_len, accum_freq, _ = sequence_length_scheduler(step)
 
         if accum_freq == 1:
             with autocast():
+                accum_batch = max(args.seq_len//(seq_len*(args.accum_freq - accum_freq + 1)), 1)
                 if accum_batch > 1:
-                    inputs, targets = [], []
-                    for ii in range(min(accum_batch//(args.accum_freq - accum_freq + 1), 1)):
-                        inp, tar = sample_chunk(texts, seq_len)
-                        inputs.append(inp)
-                        targets.append(tar)
-                    inputs = torch.cat(inputs, dim=0)
-                    targets = torch.cat(targets, dim=0)
+                    inputs, targets = sample_chunk(texts, seq_len*accum_batch)
+                    inputs = torch.cat(torch.split(inputs, seq_len, dim=1)[:-1], dim=0)
+                    targets = torch.cat(torch.split(targets, seq_len, dim=1)[:-1], dim=0)
                 else:
                     inputs, targets = sample_chunk(texts, seq_len)
                 batch_size = inputs.shape[0]
@@ -196,6 +193,7 @@ def train_one_epoch(
                 f"Data (t): {data_time_m.avg:.3f} "
                 f"Batch (t): {batch_time_m.avg:.3f}, {samples_per_second:#g}/s, {samples_per_second_per_gpu:#g}/s/gpu "
                 f"LR: {optimizer.param_groups[0]['lr']:5f} "
+                f"accum_batch: {accum_batch}, accum_freq: {accum_freq}, seq_len: {seq_len}"
             )
 
             # Save train loss / etc. Using non avg meter values as loggers have their own smoothing

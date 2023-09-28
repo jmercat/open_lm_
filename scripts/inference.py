@@ -7,7 +7,7 @@ from typing import List
 import os
 
 import torch
-from transformers import GPTNeoXTokenizerFast
+from transformers import GPTNeoXTokenizerFast, LlamaTokenizerFast, AutoTokenizer
 
 from open_lm.model import Transformer, create_model
 import glob
@@ -16,9 +16,13 @@ import glob
 class Generator:
     def __init__(self, model: Transformer):
         self.model = model
-        self.tokenizer = GPTNeoXTokenizerFast.from_pretrained("EleutherAI/gpt-neox-20b")
-        self.pad_token_id = 50282
-        self.seq_len = 2048
+        # self.tokenizer = GPTNeoXTokenizerFast.from_pretrained("EleutherAI/gpt-neox-20b")
+        # self.tokenizer = LlamaTokenizerFast.from_pretrained("hf-internal-testing/llama-tokenizer")
+        path = "/media/jeanmercat/471dbe07-0fd5-429a-b5d9-63c4eb5824b4/Code/Megatron-DeepSpeed/checkpoints/llama2/llama-2-7b-hf/"
+        self.tokenizer = AutoTokenizer.from_pretrained(path)
+        breakpoint()
+        self.pad_token_id = self.tokenizer.pad_token_id
+        self.seq_len = 4096
 
     @torch.inference_mode()
     def generate(
@@ -137,9 +141,9 @@ def main():
     parser.add_argument('--checkpoint', default="")
     parser.add_argument('--params', default="")
     parser.add_argument('--log-dir', default="")
-    parser.add_argument('--input-text', required=True)
+    # parser.add_argument('--input-text', required=True)
     parser.add_argument('--max-gen-len', default=200)
-    parser.add_argument('--temperature', default=0.8)
+    parser.add_argument('--temperature', default=0.0)
     parser.add_argument('--top-p', default=0.95)
 
     args = parser.parse_args()
@@ -159,9 +163,15 @@ def main():
     generator = get_generator(args.checkpoint, args.params)
     generator.eval().cuda()
     input_text = [
-        args.input_text,
+        """Question:
+A kitchen is shown followed by various ingredients and a woman speaking to the camera. She begins showing the ingredients and putting them into a hot boiling pot and stirring around. she
+a) shows off the oven and begins assembling the cookies in the oven by pushing a button on the oven.
+b) continues mixing up more ingredients and then puts them all together in a bowl, serving the dish and sprinkling olive oil around it.
+c) shows raising and lowering the pot until adding more water and corn syrup.
+d) places an omelette onto the screen and puts it in the oven to bake.
+Answer:"""
     ]
-    output = generator.generate(input_text, max_gen_len=int(args.max_gen_len), top_p=float(args.top_p), temperature=float(args.temperature), return_str=True)
+    output = generator.generate(input_text, do_sample=False, max_gen_len=int(args.max_gen_len), top_p=float(args.top_p), temperature=float(args.temperature), return_str=True)
     print("".join(output))
 
 
