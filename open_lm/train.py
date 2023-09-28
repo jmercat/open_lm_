@@ -67,7 +67,7 @@ def sample_chunk(chunk, seq_len):
 
 
 def train_one_epoch(
-    model, data, loss, epoch, optimizer, scaler, scheduler, args, tb_writer=None
+    model, data, loss, epoch, optimizer, scaler, scheduler, sequence_length_scheduler, args, tb_writer=None
 ):
     device = torch.device(args.device)
     autocast = get_autocast(args.precision)
@@ -89,7 +89,7 @@ def train_one_epoch(
     logit_m = AverageMeter()
 
     end = time.time()
-
+    tokens = 0
     for i, batch in enumerate(dataloader):
         step = num_batches_per_epoch * epoch + i
         if not args.skip_scheduler:
@@ -99,10 +99,21 @@ def train_one_epoch(
         texts = torch.LongTensor(texts).to(device)
         data_time_m.update(time.time() - end)
         optimizer.zero_grad()
+        seq_len, accum_freq, accum_batch = sequence_length_scheduler(step)
 
-        if args.accum_freq == 1:
+        if accum_freq == 1:
             with autocast():
-                inputs, targets = sample_chunk(texts, args.seq_len)
+                if accum_batch > 1:
+                    inputs, targets = [], []
+                    for ii in range(min(accum_batch//(args.accum_freq - accum_freq + 1), 1)):
+                        inp, tar = sample_chunk(texts, seq_len)
+                        inputs.append(inp)
+                        targets.append(tar)
+                    inputs = torch.cat(inputs, dim=0)
+                    targets = torch.cat(targets, dim=0)
+                else:
+                    inputs, targets = sample_chunk(texts, seq_len)
+                batch_size = inputs.shape[0]
                 out, _ = model(inputs)
 
                 if args.log_logit_mean:
@@ -113,18 +124,21 @@ def train_one_epoch(
             backward(total_loss, scaler)
         else:
             # split up batch into accum_freq chunks -- if you have --batch-size 8 and --accum-freq 4
-            # then you only process 2 items at a time. batch-size must be divisible by accume-freq.
-            assert (
-                args.batch_size % args.accum_freq == 0
-            ), "Batch size must be divisible by accum_freq"
-            per_batch = args.batch_size // args.accum_freq
+            # then you only process 2 items at a time. batch-size must be greater than accume-freq.
+            assert batch_size > accum_freq, "batch-size must be greater than accum-freq"
+            per_batch = batch_size // accum_freq
+            remainder = batch_size % accum_freq
+            offset = 0
 
-            inputs, targets = sample_chunk(texts, args.seq_len)
+            inputs, targets = sample_chunk(texts, seq_len)
 
-            for ii in range(args.accum_freq):
+            for ii in range(accum_freq):
                 with autocast():
-                    inputs_ii = inputs[ii * per_batch : (ii + 1) * per_batch]
-                    targets_ii = targets[ii * per_batch : (ii + 1) * per_batch]
+                    r = 1 if remainder > 0 else 0
+                    remainder -= 1
+                    offset += r
+                    inputs_ii = inputs[ii * per_batch + offset: (ii + 1) * per_batch + offset + r]
+                    targets_ii = targets[ii * per_batch + offset: (ii + 1) * per_batch + offset + r]
                     out, _ = model(inputs_ii)
 
                     if args.log_logit_mean:
@@ -132,7 +146,7 @@ def train_one_epoch(
 
                     local_loss = (
                         loss(out.reshape(-1, args.vocab_size), targets_ii.reshape(-1))
-                        / args.accum_freq
+                        / accum_freq
                     )
                 backward(local_loss, scaler)
                 if ii == 0:
@@ -161,10 +175,11 @@ def train_one_epoch(
         batch_time_m.update(time.time() - end)
         end = time.time()
         batch_count = i + 1
+        batch_size = len(inputs)
+        tokens += batch_size * seq_len * args.world_size
         if is_master(args) and (
             i % args.log_every_n_steps == 0 or batch_count == num_batches_per_epoch
         ):
-            batch_size = len(inputs)
             num_samples = batch_count * batch_size * args.world_size
             samples_per_epoch = dataloader.num_samples
             percent_complete = 100.0 * batch_count / num_batches_per_epoch
@@ -191,7 +206,7 @@ def train_one_epoch(
                 "samples_per_second": samples_per_second,
                 "samples_per_second_per_gpu": samples_per_second_per_gpu,
                 "lr": optimizer.param_groups[0]["lr"],
-                "tokens": (step + 1) * args.batch_size * args.seq_len * args.world_size,
+                "tokens": tokens,
             }
 
             if args.log_logit_mean:

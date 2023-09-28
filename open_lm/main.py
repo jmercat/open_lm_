@@ -47,7 +47,7 @@ from open_lm.file_utils import (check_exists, get_string_for_epoch, pt_load,
 from open_lm.logger import setup_logging
 from open_lm.model import create_model
 from open_lm.params import parse_args
-from open_lm.scheduler import cosine_lr, random_cosine_lr
+from open_lm.scheduler import cosine_lr, random_cosine_lr, sequence_length_scheduler_accum, identity_sequence_length_scheduler, sequence_length_scheduler_batch
 from open_lm.train import evaluate, train_one_epoch
 
 LATEST_CHECKPOINT_NAME = "epoch_latest.pt"
@@ -536,6 +536,25 @@ def main(args):
             )
             exit(1)
 
+        if "seq_scheduler" in args and args.seq_scheduler == "accum":
+            seq_scheduler = sequence_length_scheduler_accum(
+                args.seq_len,
+                args.warmup,
+                total_steps,
+                args.min_seq_len,
+                args.accum_freq,
+            )
+        elif "seq_scheduler" in args and args.seq_scheduler == "batch":
+            seq_scheduler = sequence_length_scheduler_batch(
+                args.seq_len,
+                args.warmup,
+                total_steps,
+                args.min_seq_len,
+                args.accum_freq,
+            )
+        else:
+            seq_scheduler = identity_sequence_length_scheduler(args.seq_len, args.accum_freq)
+
     # determine if this worker should save logs and checkpoints. only do so if it is rank == 0
     args.save_logs = args.logs and args.logs.lower() != "none" and is_master(args)
     writer = None
@@ -617,7 +636,8 @@ def main(args):
                 optimizer,
                 scaler,
                 scheduler,
-                args,
+                sequence_length_scheduler=seq_scheduler,
+                args=args,
                 tb_writer=writer,
             )
 
@@ -693,7 +713,7 @@ if __name__ == "__main__":
     #     main(sys.argv[1:])
     # except Exception as e:
     #     shutdown_handler(None, None)
-    #     raise e
+    #     raise
     main(sys.argv[1:])
     
     # signal.signal(signal.SIGTERM, shutdown_handler)

@@ -251,6 +251,19 @@ def parse_args(args):
         help="Force the LR to stop decaying at this value."
     )
     parser.add_argument(
+        "--seq-scheduler",
+        type=str,
+        default=None,
+        help=("Set a sequence length scheduler to modify the sequence length during training."
+              + "As the sequence length increases, accumulation steps decreased proportionally.")
+    )
+    parser.add_argument(
+        "--min-seq-len",
+        type=int,
+        default=512,
+        help="Minimum sequence length used by the scheduler."
+    )
+    parser.add_argument(
         "--save-frequency", type=int, default=1, help="How often to save checkpoints."
     )
     parser.add_argument(
@@ -278,7 +291,7 @@ def parse_args(args):
     )
     parser.add_argument(
         "--precision",
-        choices=["amp", "amp_bf16", "amp_bfloat16", "bf16", "fp16", "fp32"], #, "fp8"],
+        choices=["amp", "amp_bf16", "amp_bfloat16", "bf16", "fp16", "fp32", "fp8"],
         default="amp",
         help="Floating point precision."
     )

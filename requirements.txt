@@ -18,7 +18,7 @@ sagemaker_ssh_helper
 Cython
 packaging
 ninja
-flash-attn>=2.2
+braceexpand
 
 #for kiji eval
 black
