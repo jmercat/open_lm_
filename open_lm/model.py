@@ -95,7 +95,7 @@ class CustomAttn(nn.Module):
         self.track_pos = args.positional_embedding_type.endswith("_track")
 
         if args.positional_embedding_type == "rotary":
-            self.pos_embed = RotaryWithCast(self.head_dim, args.seq_len)
+            self.pos_embed = RotaryWithCast(self.head_dim, args.n_heads, args.seq_len)
         elif args.positional_embedding_type == "old_rotary":
             self.pos_embed = HeadRotaryWithCast(self.head_dim, args.seq_len) 
         elif args.positional_embedding_type == "xpos":

@@ -100,24 +100,23 @@ def train_one_epoch(
         data_time_m.update(time.time() - end)
         optimizer.zero_grad()
         seq_len, accum_freq, _ = sequence_length_scheduler(step)
-
+        with autocast():
+            accum_batch = max(args.seq_len//(seq_len*(args.accum_freq - accum_freq + 1)), 1)
+            if accum_batch > 1:
+                inputs, targets = sample_chunk(texts, seq_len*accum_batch)
+                inputs = torch.cat(torch.split(inputs, seq_len, dim=1)[:-1], dim=0)
+                targets = torch.cat(torch.split(targets, seq_len, dim=1)[:-1], dim=0)
+            else:
+                inputs, targets = sample_chunk(texts, seq_len)
+            batch_size = inputs.shape[0]
         if accum_freq == 1:
             with autocast():
-                accum_batch = max(args.seq_len//(seq_len*(args.accum_freq - accum_freq + 1)), 1)
-                if accum_batch > 1:
-                    inputs, targets = sample_chunk(texts, seq_len*accum_batch)
-                    inputs = torch.cat(torch.split(inputs, seq_len, dim=1)[:-1], dim=0)
-                    targets = torch.cat(torch.split(targets, seq_len, dim=1)[:-1], dim=0)
-                else:
-                    inputs, targets = sample_chunk(texts, seq_len)
-                batch_size = inputs.shape[0]
                 out, _ = model(inputs)
 
                 if args.log_logit_mean:
                     logit_m.update(torch.mean(out).item())
 
                 total_loss = loss(out.reshape(-1, args.vocab_size), targets.reshape(-1))
-
             backward(total_loss, scaler)
         else:
             # split up batch into accum_freq chunks -- if you have --batch-size 8 and --accum-freq 4
@@ -126,8 +125,6 @@ def train_one_epoch(
             per_batch = batch_size // accum_freq
             remainder = batch_size % accum_freq
             offset = 0
-
-            inputs, targets = sample_chunk(texts, seq_len)
 
             for ii in range(accum_freq):
                 with autocast():

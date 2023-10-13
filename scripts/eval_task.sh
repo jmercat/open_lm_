@@ -1,2 +1,2 @@
-# torchrun --nproc_per_node 3 eval_openlm_ckpt.py --checkpoint ../checkpoints/auto-download/epoch_10.pt --model-config ../open_lm/model_configs/downloaded_config.json --eval-yaml in_memory_hf_eval.yaml 
-torchrun --nproc_per_node 3 eval_llama_ckpt.py --checkpoint ../checkpoints/llama2_7b_nobias.pt --model-config ../open_lm/model_configs/llama2_7b.json --eval-yaml in_memory_hf_eval.yaml 
+# torchrun --nproc_per_node 3 eval_openlm_ckpt.py --checkpoint ../checkpoints/auto-download/epoch_10.pt --model-config ../open_lm/model_configs/downloaded_config.json --eval-yaml jeopardy.yaml 
+torchrun --nproc_per_node 3 eval_llama_ckpt.py --checkpoint ../checkpoints/llama2_7b_nobias.pt --model-config ../open_lm/model_configs/llama2_7b.json --eval-yaml hellaswag.yaml 

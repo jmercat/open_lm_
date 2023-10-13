@@ -20,8 +20,7 @@ class Generator:
         # self.tokenizer = LlamaTokenizerFast.from_pretrained("hf-internal-testing/llama-tokenizer")
         path = "/media/jeanmercat/471dbe07-0fd5-429a-b5d9-63c4eb5824b4/Code/Megatron-DeepSpeed/checkpoints/llama2/llama-2-7b-hf/"
         self.tokenizer = AutoTokenizer.from_pretrained(path)
-        breakpoint()
-        self.pad_token_id = self.tokenizer.pad_token_id
+        self.pad_token_id = 0
         self.seq_len = 4096
 
     @torch.inference_mode()
@@ -131,7 +130,7 @@ def get_generator(checkpoint: str, params: str):
 
     state_dict = checkpoint["state_dict"]
     state_dict = {x.replace("module.", ""): y for x, y in state_dict.items()}
-    open_lm.load_state_dict(state_dict)
+    open_lm.load_state_dict(state_dict, strict=False)
     open_lm
     generator = Generator(open_lm)
     return generator

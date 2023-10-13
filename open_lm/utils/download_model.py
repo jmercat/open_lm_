@@ -44,9 +44,14 @@ def download_checkpoint(path="./checkpoints/auto-download/"):
             print(run.config.keys())
         else:
             run_key = key
-        try:
+            
+        if run_key in run.config:
             model_args[key] = run.config[run_key]
-        except:
+        elif run_key.replace("_", "-") in run.config:
+            model_args[key] = run.config[run_key.replace("_", "-")]
+        elif run_key.replace("-", "_") in run.config:
+            model_args[key] = run.config[run_key.replace("-", "_")]
+        else:
             print(f"Key {key} not found in run config, using the value from the model config.")
             model_args[key] = json.load(open(os.path.join("open_lm", "model_configs", run.config["model"]+".json"), "r"))[key]
 
