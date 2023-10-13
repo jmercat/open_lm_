@@ -22,6 +22,33 @@ class ParseKwargs(argparse.Action):
         setattr(namespace, self.dest, kw)
 
 
+def add_model_args(parser):
+    """Add arguments that change the underlying architecture.
+
+    These arguments need to be added to the eval code. Ideally, these should be moved to our model configs when we make
+    a backward-incompatible release."""
+    parser.add_argument(
+        "--model-norm",
+        type=str,
+        default="default_layer_norm",
+        choices=["default_layer_norm", "lp_layer_norm", "gain_only_lp_layer_norm", "gain_only_layer_norm", "no_wb_layer_norm", "rms_norm"],
+        help="Type of normalization to employ in the model",
+    )
+    parser.add_argument("--ffn-type", choices=["swiglu", "gelu"], default="swiglu")
+    parser.add_argument(
+        "--qk-norm",
+        action="store_true",
+        default=False,
+        help="apply --model-norm to qk as in: https://arxiv.org/abs/2302.05442"
+    )
+    parser.add_argument(
+        "--rotary-old",
+        action="store_true",
+        default=False,
+        help="Use incorrect rotary embedding that is applied to the head dimension, which is default in xformers as of 09/01/23."
+    )
+
+
 def parse_args(args):
     parser = argparse.ArgumentParser()
     parser.add_argument(
@@ -140,6 +167,9 @@ def parse_args(args):
         "--warmup", type=int, default=10000, help="Number of steps to warmup for."
     )
     parser.add_argument(
+        "--fused-xent", action="store_true", default=False, help="Whether to use fused cross entropy"
+    )
+    parser.add_argument(
         "--z-loss-coefficient",
         type=float,
         default=0.0,
@@ -217,19 +247,6 @@ def parse_args(args):
         help="Name of the vision backbone to use.",
     )
     parser.add_argument(
-        "--model-norm",
-        type=str,
-        default="default_layer_norm",
-        choices=["default_layer_norm", "gain_only_layer_norm", "no_wb_layer_norm", "rms_norm"],
-        help="Type of normalization to employ in the model",
-    )
-    parser.add_argument(
-        "--qk-norm",
-        action="store_true",
-        default=False,
-        help="apply --model-norm to qk as in: https://arxiv.org/abs/2302.05442"
-    )
-    parser.add_argument(
         "--pretrained",
         default=None,
         type=str,
@@ -297,12 +314,23 @@ def parse_args(args):
         help="Use FullyShardedDataParallel for distributed training."
     )
     parser.add_argument(
+        "--fsdp-pure-bf16",
+        default=False,
+        action="store_true",
+        help="Use pure bf16 FullyShardedDataParallel for distributed training."
+    )
+    parser.add_argument(
         "--fsdp-backward-prefetch",
         default=False,
         action="store_true",
     )
     parser.add_argument(
         "--fsdp-hybrid",
+        default=False,
+        action="store_true",
+    )
+    parser.add_argument(
+        "--fsdp-hybrid-o2",
         default=False,
         action="store_true",
     )
@@ -428,6 +456,7 @@ def parse_args(args):
         help='Replace the network linear layers from the bitsandbytes library. '
         'Allows int8 training/inference, etc.'
     )
+    add_model_args(parser)
     args = parser.parse_args(args)
 
     # If some params are not passed, we use the default values based on model name.

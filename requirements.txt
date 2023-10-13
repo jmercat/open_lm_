@@ -11,3 +11,7 @@ boto3==1.26.90
 Pillow
 zstandard
 llm-foundry
+apache_beam
+datasets
+huggingface_hub
+flash_attn

@@ -29,6 +29,7 @@ from torch.distributed.fsdp import (
     ShardingStrategy,
 )
 from torch.distributed.fsdp.wrap import transformer_auto_wrap_policy
+from flash_attn.losses.cross_entropy import CrossEntropyLoss as FusedCrossEntropyLoss
 
 from .model import Block
 from .losses import CrossEntropyLossWithZLoss
@@ -416,6 +417,13 @@ def main(args):
                     reduce_dtype=torch.float32,
                     buffer_dtype=torch.bfloat16,
                 )
+            elif args.fsdp_pure_bf16:
+                print("=> using pure bfloat16 params as part of fsdp amp policy.")
+                mp_policy = MixedPrecision(
+                    param_dtype=torch.bfloat16,
+                    reduce_dtype=torch.bfloat16,
+                    buffer_dtype=torch.bfloat16,
+                )
 
             if args.rank == 0:
                 print(
@@ -424,10 +432,13 @@ def main(args):
                 print(f"Before FSDP {torch.cuda.memory_allocated()/1024**3:.3} GB")
 
             fsdp_kwargs = {}
+            assert not (args.fsdp_hybrid and args.fsdp_hybrid_o2), "Only --fsdp-hybrid or --fsdp-hybrid-o2 should be set."
             if args.fsdp_backward_prefetch:
                 fsdp_kwargs["backward_prefetch"] = BackwardPrefetch.BACKWARD_PRE
             if args.fsdp_hybrid:
                 fsdp_kwargs["sharding_strategy"] = ShardingStrategy.HYBRID_SHARD
+            if args.fsdp_hybrid_o2:
+                fsdp_kwargs["sharding_strategy"] = ShardingStrategy._HYBRID_SHARD_ZERO2
             print("=> FSDP kwargs: ", fsdp_kwargs)
 
             # init FSDP
@@ -563,8 +574,12 @@ def main(args):
 
         return
 
-    loss = torch.nn.CrossEntropyLoss()
+    if args.fused_xent:
+        loss = FusedCrossEntropyLoss()
+    else:
+        loss = torch.nn.CrossEntropyLoss()
     if args.z_loss_coefficient != 0.0:
+        assert not args.fused_xent
         if is_master(args):
             logging.info("Using CrossEntropyLossWithZLoss.")
         loss = CrossEntropyLossWithZLoss(args.z_loss_coefficient)
@@ -589,21 +604,27 @@ def main(args):
             )
         if args.distributed:
             dist.barrier()
-        train_one_epoch(
-            model,
-            data,
-            loss,
-            epoch,
-            optimizer,
-            scaler,
-            scheduler,
-            args,
-            tb_writer=writer,
-        )
-        completed_epoch = epoch + 1
+
+        success = train_one_epoch(
+                model,
+                data,
+                loss,
+                epoch,
+                optimizer,
+                scaler,
+                scheduler,
+                args,
+                tb_writer=writer,
+            )
+
         if args.distributed:
             dist.barrier()
 
+        if not success:
+            logging.info(f"Training exiting due to NaN value")
+            break
+
+        completed_epoch = epoch + 1
         evaluation_loss = -1
         if "val" in data:
             evaluation_loss = evaluate(model, data, completed_epoch, args, writer)[
