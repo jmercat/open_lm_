@@ -13,9 +13,12 @@ import xformers.ops as xops
 
 from huggingface_hub import PyTorchModelHubMixin
 
+from open_lm.xpos import XPOS
 from open_lm.norms import get_norm_class
 from open_lm.positional_embedding.head_rotary import HeadRotaryWithCast
 from open_lm.positional_embedding.rotary import RotaryWithCast
+from open_lm.positional_embedding.xpos import XPosWithCast
+from flash_attn import flash_attn_func
 
 # from openclip
 _MODEL_CONFIG_PATHS = [Path(__file__).parent / f"model_configs/"]
@@ -69,10 +72,16 @@ class Params:
     ffn_type: str = "swiglu"
 
 
-def xformers_attn(queries, keys, values, is_causal):
-    # xformers assumes q, k, v are [batch, seq_len, heads, embed_dim]
+class XPOSWithCast(XPOS):
+    def forward(self, q, k, v, offset=0, downscale=False):
+        q = super().forward(q.permute(0, 2, 1, 3), offset=offset, downscale=downscale).permute(0, 2, 1, 3)
+        k = super().forward(k.permute(0, 2, 1, 3), offset=offset, downscale=downscale).permute(0, 2, 1, 3)
+        return q.to(v.dtype), k.to(v.dtype), v
+
+
+def xformers_attn(queries, keys, values, causal):
     mask = None
-    if is_causal:
+    if causal:
         mask = xops.LowerTriangularMask()
     return xops.memory_efficient_attention(queries, keys, values, attn_bias=mask)
 
@@ -128,7 +137,7 @@ class CustomAttn(nn.Module):
 
         queries, keys, vals = self.pos_embed(queries, keys, vals)
 
-        output = self.attn_fn(queries, keys, vals, is_causal=is_causal)
+        output = self.attn_fn(queries, keys, vals, causal=is_causal)
 
         output = output.view(batchsize, seqlen, -1)
 
