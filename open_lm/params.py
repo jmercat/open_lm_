@@ -10,6 +10,20 @@ def get_default_params(model_name):
         return {"lr": 5.0e-4, "beta1": 0.9, "beta2": 0.999, "eps": 1.0e-8}
 
 
+def parse_bool(arg):
+    """Parse string to boolean.
+    Using type=bool in argparse does not do the right thing. E.g.
+    '--bool_flag False' will parse as True. See
+    <https://stackoverflow.com/q/15008758/1291812>
+    """
+    if arg == 'True':
+        return True
+    elif arg == 'False':
+        return False
+    else:
+        raise argparse.ArgumentTypeError("Expected 'True' or 'False'.")
+
+
 class ParseKwargs(argparse.Action):
     def __call__(self, parser, namespace, values, option_string=None):
         kw = {}
@@ -22,47 +36,18 @@ class ParseKwargs(argparse.Action):
         setattr(namespace, self.dest, kw)
 
 
-def add_model_args(parser):
-    """Add arguments that change the underlying architecture.
-
-    These arguments need to be added to the eval code. Ideally, these should be moved to our model configs when we make
-    a backward-incompatible release."""
-    parser.add_argument(
-        "--model-norm",
-        type=str,
-        default="default_layer_norm",
-        choices=["default_layer_norm", "lp_layer_norm", "gain_only_lp_layer_norm", "gain_only_layer_norm", "no_wb_layer_norm", "rms_norm"],
-        help="Type of normalization to employ in the model",
-    )
-    parser.add_argument("--ffn-type", choices=["swiglu", "gelu"], default="swiglu")
-    parser.add_argument(
-        "--qk-norm",
-        action="store_true",
-        default=False,
-        help="apply --model-norm to qk as in: https://arxiv.org/abs/2302.05442"
-    )
-    parser.add_argument(
-        "--rotary-old",
-        action="store_true",
-        default=False,
-        help="Use incorrect rotary embedding that is applied to the head dimension, which is default in xformers as of 09/01/23."
-    )
-
-
 def parse_args(args):
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "--train-data",
-        type=str,
         nargs="+",
-        default=None,
+        default=[],
+        type=str,
         help="Path to file(s) with training data. When using webdataset, multiple datasources can be combined using the `::` separator.",
     )
     parser.add_argument(
         "--train-data-mix-weights",
-        type=float,
-        nargs="+",
-        default=None,
+        type=str,
         help=(
             "When using multiple data sources with webdataset and sampling with replacement, this can be used to upsample specific data sources. "
             "Similar to --train-data, this should be a string with as many numbers as there are data sources, separated by `::` (e.g. 1::2::0.5) "
@@ -82,7 +67,8 @@ def parse_args(args):
     parser.add_argument(
         "--val-data",
         type=str,
-        default=None,
+        nargs="+",
+        default=[],
         help="Path to file(s) with validation data",
     )
     parser.add_argument(
@@ -112,7 +98,8 @@ def parse_args(args):
     parser.add_argument(
         "--dataset-resampled",
         default=False,
-        action="store_true",
+        type=parse_bool,
+        choices=[True, False],
         help="Whether to use sampling with replacement for webdataset shard selection."
     )
     parser.add_argument(
@@ -122,7 +109,8 @@ def parse_args(args):
     )
     parser.add_argument(
         "--disable-buffer",
-        action="store_true",
+        type=parse_bool,
+        choices=[True, False],
         default=False,
         help="Turns off the shuffle buffer."
     )
@@ -134,7 +122,8 @@ def parse_args(args):
     )
     parser.add_argument(
         "--log-local",
-        action="store_true",
+        type=parse_bool,
+        choices=[True, False],
         default=False,
         help="log files on local master, otherwise global master only.",
     )
@@ -157,6 +146,9 @@ def parse_args(args):
         "--epochs-cooldown", type=int, default=None,
         help="When scheduler w/ cooldown used, perform cooldown from total_epochs - cooldown_epochs onwards."
     )
+    parser.add_argument(
+        "--fused-xent", action="store_true", default=False, help="Whether to use fused cross entropy"
+    )
     parser.add_argument("--optimizer", default='adamw', help="Optimizer.")
     parser.add_argument("--lr", type=float, default=None, help="Learning rate.")
     parser.add_argument("--beta1", type=float, default=None, help="Adam beta 1.")
@@ -164,10 +156,28 @@ def parse_args(args):
     parser.add_argument("--eps", type=float, default=None, help="Adam epsilon.")
     parser.add_argument("--wd", type=float, default=0.2, help="Weight decay.")
     parser.add_argument(
-        "--warmup", type=int, default=10000, help="Number of steps to warmup for."
+        "--no-wd-on-norm", 
+        default=False, 
+        type=parse_bool, 
+        choices=[True, False],
+        help="Do not apply weight decay on norm weights."
     )
     parser.add_argument(
-        "--fused-xent", action="store_true", default=False, help="Whether to use fused cross entropy"
+        "--no-wd-on-bias", 
+        default=False, 
+        type=parse_bool, 
+        choices=[True, False],
+        help="Do not apply weight decay on bias weights."
+    )
+    parser.add_argument(
+        "--no-wd-on-embeddings", 
+        default=False, 
+        type=parse_bool, 
+        choices=[True, False],
+        help="Do not apply weight decay on embeddings weights."
+    )
+    parser.add_argument(
+        "--warmup", type=int, default=10000, help="Number of steps to warmup for."
     )
     parser.add_argument(
         "--z-loss-coefficient",
@@ -178,17 +188,20 @@ def parse_args(args):
     parser.add_argument(
         "--log-logit-mean",
         default=False,
-        action="store_true",
+        type=parse_bool,
+        choices=[True, False],
         help="Whether to log the logit mean to wandb etc."
     )
     parser.add_argument(
         "--use-bn-sync",
         default=False,
-        action="store_true",
+        type=parse_bool,
+        choices=[True, False],
         help="Whether to use batch norm sync.")
     parser.add_argument(
         "--skip-scheduler",
-        action="store_true",
+        type=parse_bool,
+        choices=[True, False],
         default=False,
         help="Use this flag to skip the learning rate decay.",
     )
@@ -215,13 +228,15 @@ def parse_args(args):
     )
     parser.add_argument(
         "--save-most-recent",
-        action="store_true",
+        type=parse_bool,
+        choices=[True, False],
         default=False,
         help="Always save the most recent model trained to epoch_latest.pt.",
     )
     parser.add_argument(
         "--torchcompile",
-        action="store_true",
+        type=parse_bool,
+        choices=[True, False],
         default=False,
         help="Compile the model, requires torch >=2.0.",
     )
@@ -236,7 +251,7 @@ def parse_args(args):
     )
     parser.add_argument(
         "--precision",
-        choices=["amp", "amp_bf16", "amp_bfloat16", "bf16", "fp16", "fp32"],
+        choices=["amp", "amp_bf16", "amp_bfloat16", "bf16", "fp16", "fp32"], #, "fp8"],
         default="amp",
         help="Floating point precision."
     )
@@ -247,6 +262,20 @@ def parse_args(args):
         help="Name of the vision backbone to use.",
     )
     parser.add_argument(
+        "--model-norm",
+        type=str,
+        default="default_layer_norm",
+        choices=["default_layer_norm", "gain_only_layer_norm", "no_wb_layer_norm", "rms_norm"],
+        help="Type of normalization to employ in the model",
+    )
+    parser.add_argument(
+        "--qk-norm",
+        type=parse_bool,
+        choices=[True, False],
+        default=False,
+        help="apply --model-norm to qk as in: https://arxiv.org/abs/2302.05442"
+    )
+    parser.add_argument(
         "--pretrained",
         default=None,
         type=str,
@@ -255,25 +284,29 @@ def parse_args(args):
     parser.add_argument(
         "--load-pretrained-state",
         default=False,
-        action='store_true',
+        type=parse_bool,
+        choices=[True, False],
         help="Include the opt and schedule state when loading a pre-trained model.",
     )
     parser.add_argument(
         "--grad-checkpointing",
         default=False,
-        action='store_true',
+        type=parse_bool,
+        choices=[True, False],
         help="Enable gradient checkpointing.",
     )
     parser.add_argument(
         "--torchscript",
         default=False,
-        action='store_true',
+        type=parse_bool,
+        choices=[True, False],
         help="torch.jit.script the model",
     )
     parser.add_argument(
         "--trace",
         default=False,
-        action='store_true',
+        type=parse_bool,
+        choices=[True, False],
         help="torch.jit.trace the model for inference / eval only",
     )
     parser.add_argument(
@@ -292,25 +325,29 @@ def parse_args(args):
     parser.add_argument(
         "--fsdp",
         default=False,
-        action="store_true",
+        type=parse_bool,
+        choices=[True, False],
         help="Use FullyShardedDataParallel for distributed training."
     )
     parser.add_argument(
         "--fsdp-cpu-offload",
         default=False,
-        action="store_true",
+        type=parse_bool,
+        choices=[True, False],
         help="CPU offloading for FSDP and checkpoint saving. This does not work with gradient accumulation."
     )
     parser.add_argument(
         "--fsdp-use-orig-params",
         default=False,
-        action="store_true",
+        type=parse_bool,
+        choices=[True, False],
         help="Passed into the FSDP constructor. This does not work for OPT models. Enables param_groups for weight_decay."
     )
     parser.add_argument(
         "--fsdp-amp",
         default=False,
-        action="store_true",
+        type=parse_bool,
+        choices=[True, False],
         help="Use FullyShardedDataParallel for distributed training."
     )
     parser.add_argument(
@@ -322,27 +359,32 @@ def parse_args(args):
     parser.add_argument(
         "--fsdp-backward-prefetch",
         default=False,
-        action="store_true",
+        type=parse_bool,
+        choices=[True, False],
     )
     parser.add_argument(
         "--fsdp-hybrid",
         default=False,
-        action="store_true",
+        type=parse_bool,
+        choices=[True, False],
     )
     parser.add_argument(
         "--fsdp-hybrid-o2",
         default=False,
-        action="store_true",
+        type=parse_bool,
+        choices=[True, False],
     )
     parser.add_argument(
         "--fsdp-checkpoint",
         default=False,
-        action="store_true",
+        type=parse_bool,
+        choices=[True, False],
     )
     parser.add_argument(
         "--fsdp-limit-all-gathers",
         default=False,
-        action="store_true",
+        type=parse_bool,
+        choices=[True, False],
     )
     parser.add_argument(
         "--report-to",
@@ -365,7 +407,8 @@ def parse_args(args):
     parser.add_argument(
         "--debug",
         default=False,
-        action="store_true",
+        type=parse_bool,
+        choices=[True, False],
         help="If true, more information is logged."
     )
     parser.add_argument(
@@ -389,19 +432,22 @@ def parse_args(args):
     parser.add_argument(
         "--copy-codebase",
         default=False,
-        action="store_true",
+        type=parse_bool,
+        choices=[True, False],
         help="If true, we copy the entire base on the log directory, and execute from there."
     )
     parser.add_argument(
         "--ddp-static-graph",
         default=False,
-        action='store_true',
+        type=parse_bool,
+        choices=[True, False],
         help="Enable static graph optimization for DDP in PyTorch >= 1.11.",
     )
     parser.add_argument(
         "--no-set-device-rank",
         default=False,
-        action="store_true",
+        type=parse_bool,
+        choices=[True, False],
         help="Don't set device index from local rank (when CUDA_VISIBLE_DEVICES restricted to one per proc)."
     )
     parser.add_argument(
@@ -437,7 +483,8 @@ def parse_args(args):
     parser.add_argument(
         "--delete-previous-checkpoint",
         default=False,
-        action="store_true",
+        type=parse_bool,
+        choices=[True, False],
         help="If true, delete previous checkpoint after storing a new one."
     )
     parser.add_argument(
@@ -456,7 +503,18 @@ def parse_args(args):
         help='Replace the network linear layers from the bitsandbytes library. '
         'Allows int8 training/inference, etc.'
     )
-    add_model_args(parser)
+    parser.add_argument(
+        "--positional-embedding-type",
+        default="rotary",
+        type=str,
+        help='Which positional embedding to use. One of: ["rotary", "head_rotary", "llama_rotary"]'
+    )
+    parser.add_argument(
+        "--ffn-type",
+        default="swiglu",
+        type=str,
+        help="Which feedforward network to use. One of: ['swiglu', 'gelu']"
+    )
     args = parser.parse_args(args)
 
     # If some params are not passed, we use the default values based on model name.
@@ -464,5 +522,34 @@ def parse_args(args):
     for name, val in default_params.items():
         if getattr(args, name) is None:
             setattr(args, name, val)
+
+    print(f"Train data {args.train_data}")
+    for i in range(len(args.train_data)):
+        if args.train_data[i] == "openlm_mix_tri_s3":
+            args.train_data.remove("openlm_mix_tri_s3")
+            args.train_data.insert(
+                i,
+                "pipe:aws s3 cp s3://tri-ml-datasets/openlm/data/rpj_tokenized_upsampled_eleutherai/shard_{00000000..00099998}.tar -",
+            )
+            args.train_data.insert(
+                i+1,
+                "pipe:aws s3 cp s3://tri-ml-datasets/openlm/data/2T_no_rpj_tokenized_upsampled_25k_shard/shard_{00000000..00024998}.tar -"
+            )
+        elif args.train_data[i] == "openlm_starcoder_python":
+            args.train_data.remove("openlm_starcoder_python")
+            args.train_data.insert(
+                i,
+                "pipe:aws s3 cp s3://tri-ml-datasets/openlm/data/starcoder_python/shard_{00000000..00001126}.tar -"
+            )
+    for i in range(len(args.val_data)):
+        if args.val_data[i] == "val_openlm_mix_tri_s3":
+            args.val_data.remove("val_openlm_mix_tri_s3")
+            args.val_data.insert(
+                i,
+                "pipe:aws s3 cp s3://tri-ml-datasets/openlm/data/val-perplexity/shard_00000000.tar -"
+            )
+
+    if args.train_data_mix_weights is not None:
+        args.train_data_mix_weights = [float(x) for x in args.train_data_mix_weights.split("::")]
 
     return args

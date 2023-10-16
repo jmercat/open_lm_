@@ -11,10 +11,13 @@ from composer.metrics.nlp import (InContextLearningLMAccuracy,
                                   InContextLearningMultipleChoiceAccuracy,
                                   InContextLearningQAAccuracy,
                                   LanguageCrossEntropy, LanguagePerplexity)
-from transformers import PreTrainedTokenizer, PreTrainedTokenizerFast
+from open_lm.utils.transformers.hf_config import OpenLMConfig
+from open_lm.utils.transformers.hf_model import OpenLMforCausalLM
+from transformers import (PreTrainedTokenizer,
+                          PreTrainedTokenizerFast)
 
 from llmfoundry.models.hf.model_wrapper import HuggingFaceModelWithZLoss
-
+from llmfoundry.models.utils import init_empty_weights
 
 __all__ = ['ComposerOpenLMCausalLM', 'SimpleComposerOpenLMCausalLM']
 

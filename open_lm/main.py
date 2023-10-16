@@ -1,38 +1,34 @@
+import functools
 import glob
+import json
 import logging
 import os
+import random
 import re
+import signal
 import subprocess
 import sys
-import random
+import traceback
+from dataclasses import asdict
 from datetime import datetime
-import functools
-import numpy as np
 from functools import partial
 from pathlib import Path
-import json
 
+import numpy as np
 import torch
+import torch.distributed as dist
 from torch import optim
 from torch.cuda.amp import GradScaler
-
-import torch.distributed as dist
-
-from torch.distributed.fsdp import (
-    FullyShardedDataParallel as FSDP,
-    MixedPrecision,
-    BackwardPrefetch,
-    ShardingStrategy,
-    FullStateDictConfig,
-    StateDictType,
-    CPUOffload,
-    ShardingStrategy,
-)
+from torch.distributed.fsdp import (BackwardPrefetch, CPUOffload,
+                                    FullStateDictConfig)
+from torch.distributed.fsdp import FullyShardedDataParallel as FSDP
+from torch.distributed.fsdp import (MixedPrecision, ShardingStrategy,
+                                    StateDictType)
 from torch.distributed.fsdp.wrap import transformer_auto_wrap_policy
 from flash_attn.losses.cross_entropy import CrossEntropyLoss as FusedCrossEntropyLoss
 
-from .model import Block
-from .losses import CrossEntropyLossWithZLoss
+from open_lm.losses import CrossEntropyLossWithZLoss
+from open_lm.model import Block
 
 try:
     import wandb
@@ -44,21 +40,16 @@ try:
 except ImportError:
     tensorboard = None
 
+from open_lm.data import get_data, get_wds_dataset
+from open_lm.distributed import (broadcast_object, init_distributed_device,
+                                 is_master)
+from open_lm.file_utils import (check_exists, get_string_for_epoch, pt_load,
+                                remote_sync, start_sync_process)
+from open_lm.logger import setup_logging
 from open_lm.model import create_model
-from .data import get_data, get_wds_dataset
-from .distributed import is_master, init_distributed_device, broadcast_object
-from .logger import setup_logging
-from .params import parse_args
-from .scheduler import cosine_lr
-from .train import train_one_epoch, evaluate
-from .file_utils import (
-    pt_load,
-    check_exists,
-    start_sync_process,
-    remote_sync,
-    get_string_for_epoch,
-)
-
+from open_lm.params import parse_args
+from open_lm.scheduler import cosine_lr, random_cosine_lr
+from open_lm.train import evaluate, train_one_epoch
 
 LATEST_CHECKPOINT_NAME = "epoch_latest.pt"
 
@@ -132,14 +123,17 @@ def load_optimizer(args, model, optimizer, scaler):
     else:
         checkpoint = pt_load(args.resume, map_location="cpu")
     if "optimizer" in checkpoint:
-        if optimizer is not None:
-            osd = checkpoint["optimizer"]
-            if args.fsdp:
-                osd = FSDP.optim_state_dict_to_load(osd, model, optimizer)
-            optimizer.load_state_dict(osd)
-            logging.info(f"=> resuming optimizer")
-        if scaler is not None and "scaler" in checkpoint:
-            scaler.load_state_dict(checkpoint["scaler"])
+        try:
+            if optimizer is not None:
+                osd = checkpoint["optimizer"]
+                if args.fsdp:
+                    osd = FSDP.optim_state_dict_to_load(osd, model, optimizer)
+                optimizer.load_state_dict(osd)
+                logging.info(f"=> resuming optimizer")
+            if scaler is not None and "scaler" in checkpoint:
+                scaler.load_state_dict(checkpoint["scaler"])
+        except Exception as e:
+            logging.info(f"=> WARNING: failed to load optimizer: {e}, not resuming the optimizer.")
     else:
         logging.info(f"=> WARNING: not resuming optimizer.")
 
@@ -335,6 +329,7 @@ def main(args):
 
     random_seed(args.seed, 0)
     model = create_model(args)
+    model_param_dict = asdict(model.params)
     args.vocab_size = model.vocab_size
     args.seq_len = model.seq_len
     if args.train_num_samples is not None:
@@ -448,7 +443,7 @@ def main(args):
                 device_id=device,
                 mixed_precision=mp_policy,
                 cpu_offload=CPUOffload(offload_params=args.fsdp_cpu_offload),
-                use_orig_params=args.fsdp_use_orig_params,
+                use_orig_params=args.fsdp_use_orig_params or args.no_wd_on_norm or args.no_wd_on_bias,
                 limit_all_gathers=args.fsdp_limit_all_gathers,
                 **fsdp_kwargs,
             )
@@ -474,8 +469,8 @@ def main(args):
 
     if args.train_data or (args.dataset_metadata is not None):
         named_parameters = list(model.named_parameters())
-        no_decay_params = []  # to be potentially used later
-        params = [p for n, p in named_parameters if p.requires_grad]
+        no_decay_params = [p for n, p in named_parameters if p.requires_grad and ("norm" in n and args.no_wd_on_norm) or ("bias" in n and args.no_wd_on_bias) or ("embeddings" in n and args.no_wd_on_embeddings)]
+        params = [p for n, p in named_parameters if p.requires_grad and ("norm" not in n or not args.no_wd_on_norm) and ("bias" not in n or not args.no_wd_on_bias) and ("embeddings" not in n or not args.no_wd_on_embeddings)]
 
         optimizer = optim.AdamW(
             [
@@ -497,8 +492,6 @@ def main(args):
 
     # initialize datasets
     # use tokenizer=None because the data is already pre-tokenized.
-    if args.val_data is not None:
-        args.val_data = [args.val_data]
     data = get_data(
         args,
         epoch=start_epoch,
@@ -529,6 +522,15 @@ def main(args):
                 args.lr_cooldown_end,
                 args.force_min_lr,
             )
+        elif args.lr_scheduler == "random_cosine":
+            scheduler = random_cosine_lr(
+                optimizer,
+                args.lr,
+                args.warmup,
+                total_steps,
+                args.lr_cooldown_end,
+                args.force_min_lr,
+            )
         else:
             logging.error(
                 f"Unknown scheduler, {args.lr_scheduler}. Available options are: cosine, const, const-cooldown."
@@ -544,7 +546,7 @@ def main(args):
     if args.wandb and is_master(args):
         assert wandb is not None, "Please install wandb."
         logging.debug("Starting wandb.")
-        if args.val_data is not None:
+        if args.val_data:
             args.val_sz = data["val"].dataloader.num_samples
         wandb.init(
             project=args.wandb_project_name,
@@ -554,6 +556,8 @@ def main(args):
             resume=None,
             config=vars(args),
         )
+        wandb.run.log_code(".", include_fn=lambda path: path.endswith(".py") or "model_configs" in path)
+        wandb.config.update(model_param_dict)
         if args.debug:
             wandb.watch(model, log="all")
         wandb.save(params_file)
@@ -676,4 +680,21 @@ def copy_codebase(args):
 
 
 if __name__ == "__main__":
+
+    # def shutdown_handler(signum, frame):
+    #     print("Manually shutting down torch distributed")
+    #     try:
+    #         dist.destroy_process_group()
+    #     except:
+    #         pass
+    #     exit(1)
+
+    # try: 
+    #     main(sys.argv[1:])
+    # except Exception as e:
+    #     shutdown_handler(None, None)
+    #     print(traceback.format_exc())
+    
+    # signal.signal(signal.SIGTERM, shutdown_handler)
+    
     main(sys.argv[1:])

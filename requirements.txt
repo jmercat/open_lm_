@@ -14,4 +14,10 @@ llm-foundry
 apache_beam
 datasets
 huggingface_hub
-flash_attn
+Cython
+packaging
+ninja
+flash-attn>=2.2
+black
+evaluate
+

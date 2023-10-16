@@ -131,8 +131,15 @@ dmypy.json
 .pyre/
 
 wandb
+*secret.env
 logs*
 *.out
 eval/*.jsonl
 weights*
 out*
+
+# Data
+preproc_data*
+eval/*_tmp
+checkpoints/
+data

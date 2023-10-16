@@ -16,8 +16,8 @@ try:
 except ImportError:
     wandb = None
 
-from .distributed import is_master
-from .precision import get_autocast
+from open_lm.distributed import is_master
+from open_lm.precision import get_autocast
 
 
 class AverageMeter(object):
@@ -219,7 +219,7 @@ def train_one_epoch(
     # end for
     return True
 
-
+@torch.no_grad()
 def evaluate(model, data, start_epoch, args, writer):
     """
     evaluates perplexity on validation data
@@ -229,6 +229,7 @@ def evaluate(model, data, start_epoch, args, writer):
     device = torch.device(args.device)
     autocast = get_autocast(args.precision)
 
+    is_train = model.training
     model.eval()
 
     data["val"].set_epoch(
@@ -264,6 +265,7 @@ def evaluate(model, data, start_epoch, args, writer):
     # Save eval loss / etc.
     log_data = {
         "loss": losses_m.avg,
+        "perplexity": math.exp(losses_m.avg),
         "data_time": data_time_m.avg,
         "batch_time": batch_time_m.avg,
         "samples_per_second": sps_m.avg,
@@ -279,5 +281,9 @@ def evaluate(model, data, start_epoch, args, writer):
             assert wandb is not None, "Please install wandb."
             wandb.log({name: val, "epoch": start_epoch, "tokens": log_data["tokens"]})
     if is_master(args):
-        print(f"evaluation perplexity: {math.exp(losses_m.avg)}")
+        print(f"evaluation perplexity: {log_data['perplexity']:.3f}")
+        
+
+    if is_train:
+        model.train()
     return log_data

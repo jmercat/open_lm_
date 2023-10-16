@@ -1,24 +1,22 @@
-import math
 import json
+import math
 import re
 from copy import deepcopy
-from pathlib import Path
 from dataclasses import dataclass
+from functools import partial
+from pathlib import Path
 
 import torch
+import xformers.ops as xops
+from einops import repeat
+from huggingface_hub import PyTorchModelHubMixin
 from torch import nn
 from torch.utils.checkpoint import checkpoint
 
-import xformers.ops as xops
-
-from huggingface_hub import PyTorchModelHubMixin
-
-from open_lm.xpos import XPOS
 from open_lm.norms import get_norm_class
 from open_lm.positional_embedding.head_rotary import HeadRotaryWithCast
 from open_lm.positional_embedding.rotary import RotaryWithCast
-from open_lm.positional_embedding.xpos import XPosWithCast
-from flash_attn import flash_attn_func
+from open_lm.positional_embedding.llama_rotary import LLaMARotaryWithCast
 
 # from openclip
 _MODEL_CONFIG_PATHS = [Path(__file__).parent / f"model_configs/"]
@@ -68,22 +66,17 @@ class Params:
     weight_tying: bool = False
     norm_type: nn.Module = nn.LayerNorm
     apply_qk_norm: bool = False
-    rotary_old: bool = False
+    positional_embedding_type: str = "rotary"
     ffn_type: str = "swiglu"
+    attention_type: str = "xformers"
 
 
-class XPOSWithCast(XPOS):
-    def forward(self, q, k, v, offset=0, downscale=False):
-        q = super().forward(q.permute(0, 2, 1, 3), offset=offset, downscale=downscale).permute(0, 2, 1, 3)
-        k = super().forward(k.permute(0, 2, 1, 3), offset=offset, downscale=downscale).permute(0, 2, 1, 3)
-        return q.to(v.dtype), k.to(v.dtype), v
-
-
-def xformers_attn(queries, keys, values, causal):
+def xformers_attn(queries, keys, values, causal, dropout_p=0.0):
+    # xformers assumes q, k, v are [batch, seq_len, heads, embed_dim]
     mask = None
     if causal:
         mask = xops.LowerTriangularMask()
-    return xops.memory_efficient_attention(queries, keys, values, attn_bias=mask)
+    return xops.memory_efficient_attention(queries, keys, values, attn_bias=mask, p=dropout_p)
 
 
 class CustomAttn(nn.Module):
@@ -93,8 +86,24 @@ class CustomAttn(nn.Module):
         self.head_dim = args.dim // args.n_heads
         self.in_proj = nn.Linear(args.dim, 3 * args.n_heads * self.head_dim, bias=False)
         self.out_proj = nn.Linear(args.n_heads * self.head_dim, args.dim, bias=False)
-        self.pos_embed = HeadRotaryWithCast(self.head_dim, args.seq_len) if args.rotary_old else RotaryWithCast(self.head_dim, args.seq_len)
-        self.attn_fn = xformers_attn
+        if args.positional_embedding_type == "rotary":
+            self.pos_embed = RotaryWithCast(self.head_dim, args.seq_len)
+        elif args.positional_embedding_type == "llama_rotary":
+            self.pos_embed = LLaMARotaryWithCast(self.head_dim, self.n_heads, args.seq_len)
+        elif args.positional_embedding_type == "head_rotary":
+            self.pos_embed = HeadRotaryWithCast(self.head_dim, args.seq_len) 
+        else:
+            raise RuntimeError(f"Unknown positional embedding type {args.positional_embedding_type}")
+        if args.attention_type == "flash":
+            # import flash_attn here to avoid having to install it if not using it
+            from flash_attn import flash_attn_func
+            self.attn_fn = flash_attn_func
+        elif args.attention_type == "xformers":
+            self.attn_fn = xformers_attn
+        else:
+            print(f"Unknown attention type {args.attention_type}; defaulting to xformers")
+            self.attn_fn = xformers_attn
+    
         self.apply_qk_norm = args.apply_qk_norm
 
         # initialize weights by trunc_normal(1/sqrt(fan_in))
@@ -136,8 +145,11 @@ class CustomAttn(nn.Module):
         vals = vals.view(batchsize, seqlen, self.n_heads, self.head_dim)
 
         queries, keys, vals = self.pos_embed(queries, keys, vals)
-
-        output = self.attn_fn(queries, keys, vals, causal=is_causal)
+        
+        try:
+            output = self.attn_fn(queries, keys, vals, causal=is_causal)
+        except:
+            output = self.attn_fn(queries.type(torch.bfloat16), keys.type(torch.bfloat16), vals.type(torch.bfloat16), causal=is_causal).type_as(vals)     
 
         output = output.view(batchsize, seqlen, -1)
 
@@ -282,8 +294,9 @@ def create_params(args):
         weight_tying=cfg["weight_tying"],
         norm_type=get_norm_class(args.model_norm),
         apply_qk_norm=args.qk_norm,
-        rotary_old=args.rotary_old,
+        positional_embedding_type=cfg["positional_embedding_type"],
         ffn_type=args.ffn_type,
+        attention_type=cfg["attention_type"]
     )
 
 
