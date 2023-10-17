@@ -17,7 +17,6 @@ from open_lm.xpos import XPOS
 from open_lm.norms import get_norm_class
 from open_lm.positional_embedding.head_rotary import HeadRotaryWithCast
 from open_lm.positional_embedding.rotary import RotaryWithCast
-from open_lm.positional_embedding.xpos import XPosWithCast
 from flash_attn import flash_attn_func
 
 # from openclip
