@@ -26,13 +26,11 @@ from torch.distributed.fsdp import (
     FullStateDictConfig,
     StateDictType,
     CPUOffload,
-    ShardingStrategy,
 )
 from torch.distributed.fsdp.wrap import transformer_auto_wrap_policy
-from flash_attn.losses.cross_entropy import CrossEntropyLoss as FusedCrossEntropyLoss
 
-from .model import Block
-from .losses import CrossEntropyLossWithZLoss
+from open_lm.model import Block
+from open_lm.losses import CrossEntropyLossWithZLoss
 
 try:
     import wandb
@@ -45,13 +43,13 @@ except ImportError:
     tensorboard = None
 
 from open_lm.model import create_model
-from .data import get_data, get_wds_dataset
-from .distributed import is_master, init_distributed_device, broadcast_object
-from .logger import setup_logging
-from .params import parse_args
-from .scheduler import cosine_lr
-from .train import train_one_epoch, evaluate
-from .file_utils import (
+from open_lm.data import get_data, get_wds_dataset
+from open_lm.distributed import is_master, init_distributed_device, broadcast_object
+from open_lm.logger import setup_logging
+from open_lm.params import parse_args
+from open_lm.scheduler import cosine_lr
+from open_lm.train import train_one_epoch, evaluate
+from open_lm.file_utils import (
     pt_load,
     check_exists,
     start_sync_process,
@@ -574,12 +572,8 @@ def main(args):
 
         return
 
-    if args.fused_xent:
-        loss = FusedCrossEntropyLoss()
-    else:
-        loss = torch.nn.CrossEntropyLoss()
+    loss = torch.nn.CrossEntropyLoss()
     if args.z_loss_coefficient != 0.0:
-        assert not args.fused_xent
         if is_master(args):
             logging.info("Using CrossEntropyLossWithZLoss.")
         loss = CrossEntropyLossWithZLoss(args.z_loss_coefficient)

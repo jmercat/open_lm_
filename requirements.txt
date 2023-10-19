@@ -1,4 +1,3 @@
-torch
 xformers
 tiktoken
 wandb
@@ -14,4 +13,3 @@ llm-foundry
 apache_beam
 datasets
 huggingface_hub
-flash_attn
