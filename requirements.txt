@@ -1,4 +1,3 @@
-torch
 xformers
 tiktoken
 wandb
@@ -11,13 +10,8 @@ boto3==1.26.90
 Pillow
 zstandard
 llm-foundry
-apache_beam
-datasets
-huggingface_hub
 Cython
 packaging
 ninja
-flash-attn>=2.2
-black
-evaluate
-
+braceexpand
+# pip install -U --index-url https://aiinfra.pkgs.visualstudio.com/PublicPackages/_packaging/Triton-Nightly/pypi/simple/ triton-nightly

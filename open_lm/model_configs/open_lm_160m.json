@@ -7,7 +7,7 @@
     "post_embed_norm": false,
     "weight_tying": false,
     "positional_embedding_type": "llama_rotary",
-    "attention_type": "flash",
+    "attention_type": "xformers",
     "qk_norm": false,
     "model_norm": "gain_only_layer_norm",
     "ffn-type": "swiglu"
