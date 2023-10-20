@@ -75,55 +75,6 @@ def get_item_reader(file_name):
                     with jsonlines.Reader(text_reader) as jsonl_reader:
                         yield jsonl_reader
 
-def pop_random(els):
-    """ O(1) way to pop an element randomly from a list
-        NOT THREAD SAFE!!! (so make sure we have a lock enabled)
-        (also mutates the order of the list, but that's okay)
-    """
-    random_idx = random.randint(0, len(els) - 1)
-    els[-1], els[random_idx] = els[random_idx], els[-1]
-    return els.pop()
-
-
-
-# ======================================================
-# =           Processor/Consumer Subprocess            =
-# ======================================================
-# These get called in a threaded way
-
-
-def process_file(file_name, enc, data_field):
-    print('Processing', file_name)
-    with get_item_reader(file_name) as item_reader:
-        for item in item_reader:
-            string = item[data_field]
-            try:
-                tokens = remaining_tokens + enc(string) + [EOT_TOKEN]
-                remaining_tokens = []
-            except:
-                print('Failed to encode string.')
-                continue
-
-            for i in range(0, len(tokens), CHUNK_SIZE):
-                chunk = tokens[i:i + CHUNK_SIZE]
-                if len(chunk) < CHUNK_SIZE:
-                    remaining_tokens = chunk
-                else:
-                    if len(buffer) > BUFFER_MAX:
-                        time.sleep(1)
-                        continue
-
-                    if buffer_lock.locked():
-                        if len(queue) < QUEUE_MAX:
-                            queue.append(chunk)
-                        else:
-                            time.sleep(1)
-                    else:
-                        if queue:
-                            dump_queue_to_buffer()
-                        with buffer_lock:
-                            buffer.append(chunk)
-
 def process_files(file_list, enc, my_id, output_dir, data_field, num_workers, upload_to_s3=False):
     shard_writer = get_shard_writer(my_id, output_dir)
     remaining_tokens = []
