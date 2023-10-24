@@ -1,3 +1,4 @@
+from multiprocessing import Pool
 import jsonlines
 import glob
 import tiktoken
@@ -13,6 +14,7 @@ from contextlib import contextmanager
 import argparse
 from pathlib import Path
 from transformers import GPTNeoXTokenizerFast
+from datetime import timedelta
 
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_completed, wait
 
@@ -39,7 +41,6 @@ EOT_TOKEN = "<|endoftext|>"
 # ================================================
 # =           Utility functions                  =
 # ================================================
-
 def write_to_shard(chunks, shard_writer):
     for idx, chunk in enumerate(chunks):
         shard_writer.write({"__key__": f"{idx:012d}", "txt": str(chunk)})
@@ -75,16 +76,30 @@ def get_item_reader(file_name):
                     with jsonlines.Reader(text_reader) as jsonl_reader:
                         yield jsonl_reader
 
-def process_files(file_list, enc, my_id, output_dir, data_field, num_workers, upload_to_s3=False):
+def get_num_tokens(file_name, data_field):
+    """ Returns number of tokens in file """
+    num_tokens = 0
+    with get_item_reader(file_name) as item_reader:
+        for item in item_reader:
+            num_tokens += len(item[data_field].split())
+        print(f"Num Tokens: {file_name:>80} -> {num_tokens:>10}.", end="\r", flush=True)
+    return num_tokens
+
+def process_files(file_list, enc, my_id, output_dir, data_field, num_workers, total_num_tokens, upload_to_s3=False):
     shard_writer = get_shard_writer(my_id, output_dir)
     remaining_tokens = []
     chunks = []
+    text_tokens_in_shard = 0
+    text_tokens_processed = 0
     shard_start_time = time.time()
     for file_name in file_list:
         print('Processing', file_name)
         with get_item_reader(file_name) as item_reader:
             for item in item_reader:
                 string = item[data_field]
+                num_tokens = len(string.split())
+                text_tokens_in_shard += num_tokens
+                text_tokens_processed += num_tokens
                 try:
                     tokens = remaining_tokens + enc(string) + [EOT_TOKEN]
                     remaining_tokens = []
@@ -110,7 +125,9 @@ def process_files(file_list, enc, my_id, output_dir, data_field, num_workers, up
                             if my_id == 0:
                                 print('shards / s', num_workers / time_for_shard)
                                 print('tokens / s', num_workers * SHARD_SIZE * CHUNK_SIZE / time_for_shard)
-                                print('hours req for 1.2T tokens', 1_200_000_000_000 / (num_workers * SHARD_SIZE * CHUNK_SIZE / time_for_shard) / 3600)
+                                print('hours req for 1.2T tokens', timedelta(seconds=1_200_000_000_000 / (num_workers * SHARD_SIZE * CHUNK_SIZE / time_for_shard)))
+                                print(f'hours to completion ({total_num_tokens} tokens): {timedelta(seconds=(total_num_tokens - text_tokens_processed) / (num_workers * text_tokens_in_shard / time_for_shard))}')
+                                text_tokens_in_shard = 0
                             shard_start_time = time.time()
     return my_id, file_list
 
@@ -128,8 +145,6 @@ def tokenize_eleutherai(string, tokenizer):
 
 def main(input_files, output_dir, tokenizer="EleutherAI/gpt-neox-20b", num_workers=32, upload_to_s3=False, data_field="text"):
 
-    process_fct = process_files
-
     os.makedirs(f"{output_dir}/tars-{CHUNK_SIZE - 1}-v1", exist_ok=True)
     
     input_files = [glob.glob(input_file) for input_file in input_files]
@@ -144,21 +159,45 @@ def main(input_files, output_dir, tokenizer="EleutherAI/gpt-neox-20b", num_worke
     
     tokenize = partial(tokenize_eleutherai, tokenizer=enc)
 
-    if len(input_files)/2 < num_workers:
-        num_workers = len(input_files)//2
+    if len(input_files) < num_workers:
+        num_workers = len(input_files)
+        print(f"Number of workers reduced to {num_workers}.")
 
-    files_per_worker = len(input_files) // num_workers
     jobs = []
-    with ProcessPoolExecutor(max_workers=num_workers) as executor:
-        for i in range(num_workers):
-            start = i * files_per_worker
-            end = (i + 1) * files_per_worker if i < num_workers - 1 else len(input_files)
+    get_num_tokens_partial = partial(get_num_tokens, data_field=data_field)
+    with Pool(num_workers) as pool:
+        num_tokens_per_file = pool.map(get_num_tokens_partial, input_files)
+        pool.terminate()
+    total_num_tokens = sum(num_tokens_per_file)
+    print()
+    print(f"Total number of text tokens: {total_num_tokens}", flush=True)
 
-            jobs.append(executor.submit(process_fct, input_files[start:end], tokenize, i, output_dir, data_field, num_workers, upload_to_s3))
+    per_worker_num_tokens = total_num_tokens // num_workers
+    print(f"Approx. number of tokens per worker: {per_worker_num_tokens}")
+
+    file_splits = []
+    tokens_per_workers = []
+    current_split = []
+    worker_idx = 0
+    cumulative_num_tokens_for_worker = 0
+    for file_idx, num_tokens in enumerate(num_tokens_per_file):
+        current_split.append(input_files[file_idx])
+        cumulative_num_tokens_for_worker += num_tokens
+        if cumulative_num_tokens_for_worker > per_worker_num_tokens:
+            worker_idx += 1
+            file_splits.append(current_split)
+            tokens_per_workers.append(cumulative_num_tokens_for_worker)
+            current_split = []
+            cumulative_num_tokens_for_worker = 0
+    
+    with ProcessPoolExecutor(max_workers=num_workers) as executor:
+        for i, worker_items in enumerate(file_splits):
+            # process_files(worker_items, tokenize, i, output_dir, data_field, num_workers, upload_to_s3)
+            jobs.append(executor.submit(process_files, worker_items, tokenize, i, output_dir, data_field, num_workers, total_num_tokens, upload_to_s3))
 
         for job in as_completed(jobs):
             my_id, file_list = job.result()
-            print(f'Worker {my_id} finished processing {len(file_list)} files.')
+            print(f'Worker {my_id} finished processing {len(file_list)} with {tokens_per_workers[my_id]}.')
         wait(jobs)
         print('All workers finished processing files.')
         executor.shutdown(wait=True)
