@@ -139,6 +139,54 @@ def get_shard_writer(my_id, output_dir):
 def tokenize_eleutherai(string, tokenizer):
     return tokenizer(string).input_ids
 
+
+def maybe_shard_input_files(input_files, num_workers, output_dir, data_field="text"):
+    print("All the data is in a single file. Might split it into multiple files for faster tokenization.")
+    num_tokens = 0
+    num_items = 0
+    with get_item_reader(input_files[0]) as item_reader:
+        for item in item_reader:
+                string = item[data_field]
+                num_tokens += len(string.split())
+                num_items += 1
+                print(f"Counting:: Num items: {num_items} | Num tokens: {num_tokens}", end="\r", flush=True)
+        print()
+
+    if num_items < 100_000:
+        print(f"The file is too small. Num Items: {num_items}. Not splitting it.")
+        num_workers = 1
+        return input_files, num_workers
+    
+    num_shards = 2 * num_workers
+    print(f"Splitting the file into {num_shards} shards.")
+    new_input_files = []
+    tokens_per_shard = num_tokens // num_shards
+    sharded_input_directory = f"{output_dir}/sharded"
+    os.makedirs(sharded_input_directory, exist_ok=True)
+
+    with get_item_reader(input_files[0]) as item_reader:
+        tokens_this_file = 0
+        worker_idx = 0
+
+        sharding_file = f"{sharded_input_directory}/{worker_idx}.jsonl"
+        writer = jsonlines.open(sharding_file, mode="w")
+        new_input_files.append(sharding_file)
+        for idx, item in enumerate(item_reader):
+            print(f"Writing to item # {idx}/{num_items} ({idx*100//num_items}%) to {sharding_file}", end="\r", flush=True)
+            tokens_this_file += len(item[data_field].split())
+            writer.write(item)
+            if tokens_this_file > tokens_per_shard:
+                worker_idx += 1
+                tokens_this_file = 0
+                writer.close()
+
+                sharding_file = f"{sharded_input_directory}/{worker_idx}.jsonl"
+                writer = jsonlines.open(sharding_file, mode="w")
+                new_input_files.append(sharding_file)
+        print()
+        writer.close()
+    input_files = new_input_files
+    return input_files, num_workers
 # =========================================================
 # =           Main function + Argument parsing            =
 # =========================================================
@@ -150,18 +198,21 @@ def main(input_files, output_dir, tokenizer="EleutherAI/gpt-neox-20b", num_worke
     input_files = [glob.glob(input_file) for input_file in input_files]
     input_files = [x for y in input_files for x in y]
 
+    if len(input_files) == 1:
+        input_files, num_workers = maybe_shard_input_files(input_files, num_workers, output_dir)
+
     # Shuffle the input files
     random.shuffle(input_files)
 
     print('Input files', input_files)
 
-    enc = GPTNeoXTokenizerFast.from_pretrained("EleutherAI/gpt-neox-20b")
-    
-    tokenize = partial(tokenize_eleutherai, tokenizer=enc)
-
     if len(input_files) < num_workers:
         num_workers = len(input_files)
         print(f"Number of workers reduced to {num_workers}.")
+
+    enc = GPTNeoXTokenizerFast.from_pretrained("EleutherAI/gpt-neox-20b")
+    
+    tokenize = partial(tokenize_eleutherai, tokenizer=enc)
 
     jobs = []
     get_num_tokens_partial = partial(get_num_tokens, data_field=data_field)
@@ -198,7 +249,6 @@ def main(input_files, output_dir, tokenizer="EleutherAI/gpt-neox-20b", num_worke
         for job in as_completed(jobs):
             my_id, file_list = job.result()
             print(f'Worker {my_id} finished processing {len(file_list)} with {tokens_per_workers[my_id]}.')
-        wait(jobs)
         print('All workers finished processing files.')
         executor.shutdown(wait=True)
 if __name__ == "__main__":
