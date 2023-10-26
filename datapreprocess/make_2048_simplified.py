@@ -101,7 +101,7 @@ def process_files(file_list, enc, my_id, output_dir, data_field, num_workers, to
                 text_tokens_in_shard += num_tokens
                 text_tokens_processed += num_tokens
                 try:
-                    tokens = remaining_tokens + enc(string) + [EOT_TOKEN]
+                    tokens = remaining_tokens + enc(string + EOT_TOKEN)
                     remaining_tokens = []
                 except:
                     print('Failed to encode string.')
