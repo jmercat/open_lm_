@@ -463,7 +463,6 @@ def parse_args(args):
     parser.add_argument(
         "--seed", type=int, default=0, help="Default random seed."
     )
-    parser.add_argument("--seed", type=int, default=0, help="Default random seed.")
     parser.add_argument(
         "--grad-clip-norm", type=float, default=None, help="Gradient clip."
     )
