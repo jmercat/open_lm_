@@ -36,25 +36,31 @@ from webdataset.tariterators import (
 from webdataset.mix import RandomMix
 
 
-def proc_token(x, vocab_size):
+def proc_token(x):
+    if x == '<|endoftext|>':
+        return 50256 #50281
+    elif x == '<|pad|>':
+        return 50282
+    else:
+        return x
+
+def proc_token_neox(x):
     if type(x) is int:
-        return x % vocab_size
-
-    # FIXME: currently assuming that if not an int 0 is an appropriate token.
-    # probably want to throw an error here instead. leaving as 0 for now for
-    # backward compatibility with make_2048.py tokenization script.
+        return x
     return 0
-
-
-def preprocess_txt(text, vocab_size):
-    return [proc_token(x, vocab_size) for x in ast.literal_eval(text.decode())]
-
-
-def preprocess_json(text, vocab_size):
+    
+def preprocess_text(text):
+    return [proc_token(x) for x in ast.literal_eval(text.decode())]
+    
+def preprocess_json_text_neox(text):
     text = json.loads(text.decode())
-    text = [proc_token(x, vocab_size) for x in text]
+    text = [proc_token_neox(x) for x in text]
     return text
 
+def preprocess_json_text_tiktoken(text):
+    text = json.loads(text.decode())
+    text = [proc_token(x) for x in text]
+    return text
 
 class SharedEpoch:
     def __init__(self, epoch: int = 0):
