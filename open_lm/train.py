@@ -4,6 +4,7 @@ import logging
 import math
 import os
 import time
+from contextlib import nullcontext
 
 import numpy as np
 import torch
@@ -122,19 +123,26 @@ def train_one_epoch(
             inputs, targets = sample_chunk(texts, args.seq_len)
 
             for ii in range(args.accum_freq):
-                with autocast():
-                    inputs_ii = inputs[ii * per_batch : (ii + 1) * per_batch]
-                    targets_ii = targets[ii * per_batch : (ii + 1) * per_batch]
-                    out, _ = model(inputs_ii)
+                maybe_no_sync = nullcontext
+                # Don't sync gradients until the final batch for FSDP.
+                if isinstance(model, FSDP) and ii != args.accum_freq - 1:
+                    maybe_no_sync = model.no_sync
+                with maybe_no_sync():
+                    with autocast():
+                        inputs_ii = inputs[ii * per_batch : (ii + 1) * per_batch]
+                        if inputs_ii.shape[0] == 0:
+                            break
+                        targets_ii = targets[ii * per_batch : (ii + 1) * per_batch]
+                        out, _ = model(inputs_ii)
 
-                    if args.log_logit_mean:
-                        logit_m.update(torch.mean(out).item())
+                        if args.log_logit_mean:
+                            logit_m.update(torch.mean(out).item())
 
-                    local_loss = (
-                        loss(out.reshape(-1, args.vocab_size), targets_ii.reshape(-1))
-                        / args.accum_freq
-                    )
-                backward(local_loss, scaler)
+                        local_loss = (
+                            loss(out.reshape(-1, args.vocab_size), targets_ii.reshape(-1))
+                            * inputs_ii.shape[0] / inputs.shape[0]
+                        )
+                    backward(local_loss, scaler)
                 if ii == 0:
                     total_loss = local_loss
                 else:
@@ -219,7 +227,7 @@ def train_one_epoch(
     # end for
     return True
 
-
+@torch.inference_mode()
 def evaluate(model, data, start_epoch, args, writer):
     """
     evaluates perplexity on validation data
@@ -235,8 +243,6 @@ def evaluate(model, data, start_epoch, args, writer):
         start_epoch
     )  # set epoch in process safe manner via sampler or shared_epoch
     dataloader = data["val"].dataloader
-    num_batches_per_epoch = dataloader.num_batches
-    sample_digits = math.ceil(math.log(dataloader.num_samples + 1, 10))
 
     losses_m = AverageMeter()
     batch_time_m = AverageMeter()

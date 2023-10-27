@@ -28,11 +28,13 @@ class ParseKwargs(argparse.Action):
     def __call__(self, parser, namespace, values, option_string=None):
         kw = {}
         for value in values:
-            key, value = value.split('=')
+            key, value = value.split("=")
             try:
                 kw[key] = ast.literal_eval(value)
             except ValueError:
-                kw[key] = str(value)  # fallback to string (avoid need to escape on command line)
+                kw[key] = str(
+                    value
+                )  # fallback to string (avoid need to escape on command line)
         setattr(namespace, self.dest, kw)
 
 
@@ -45,10 +47,22 @@ def add_model_args(parser):
         "--model-norm",
         type=str,
         default="default_layer_norm",
-        choices=["default_layer_norm", "lp_layer_norm", "gain_only_layer_norm", "no_wb_layer_norm", "rms_norm"],
-        help="Type of normalization to employ in the model",
+        choices=[
+            "default_layer_norm",
+            "lp_layer_norm",
+            "gain_only_lp_layer_norm",
+            "gain_only_layer_norm",
+            "no_wb_layer_norm",
+            "rms_norm",
+        ],
+        help="Type of normalization to employ in the model. This might be overridden by the model config.",
     )
-    parser.add_argument("--ffn-type", choices=["swiglu", "gelu"], default="swiglu")
+    parser.add_argument(
+        "--ffn-type",
+        choices=["swiglu", "gelu"],
+        default="swiglu",
+        help="Type of feedforward layer to use. This might be overridden by the model config."
+    )
     parser.add_argument(
         "--qk-norm",
         default=False,
@@ -57,11 +71,10 @@ def add_model_args(parser):
         help="apply --model-norm to qk as in: https://arxiv.org/abs/2302.05442"
     )
     parser.add_argument(
-        "--rotary-old",
-        default=False,
-        type=parse_bool,
-        choices=[True, False],
-        help="Use incorrect rotary embedding that is applied to the head dimension, which is default in xformers as of 09/01/23."
+        "--positional_embedding_type",
+        type=str,
+        default="rotary",
+        help="Type of positional embedding to use. This might be overridden by the model config.",
     )
 
 
@@ -79,7 +92,7 @@ def parse_args(args):
             "When using multiple data sources with webdataset and sampling with replacement, this can be used to upsample specific data sources. "
             "Similar to --train-data, this should be a string with as many numbers as there are data sources, separated by `::` (e.g. 1::2::0.5) "
             "By default, datapoints are sampled uniformly regardless of the dataset sizes."
-        )
+        ),
     )
     parser.add_argument(
         "--train-data-upsampling-factors",
@@ -89,7 +102,7 @@ def parse_args(args):
             "When using multiple data sources with webdataset and sampling with replacement, this can be used to upsample specific data sources. "
             "Similar to --train-data, this should be a string with as many numbers as there are data sources, separated by `::` (e.g. 1::2::0.5) "
             "By default, datapoints are sampled uniformly regardless of the dataset sizes."
-        )
+        ),
     )
     parser.add_argument(
         "--val-data",
@@ -100,7 +113,7 @@ def parse_args(args):
     parser.add_argument(
         "--data-key",
         type=str,
-        default='txt',
+        default="txt",
         help="what is the extension",
     )
     parser.add_argument(
@@ -119,7 +132,7 @@ def parse_args(args):
         "--dataset-type",
         choices=["webdataset", "auto"],
         default="auto",
-        help="Which type of dataset to process."
+        help="Which type of dataset to process.",
     )
     parser.add_argument(
         "--dataset-resampled",
@@ -131,14 +144,14 @@ def parse_args(args):
     parser.add_argument(
         "--dataset-metadata",
         default=None,
-        help="Uses metadata to construct a train set."
+        help="Uses metadata to construct a train set.",
     )
     parser.add_argument(
         "--disable-buffer",
         type=parse_bool,
         choices=[True, False],
         default=False,
-        help="Turns off the shuffle buffer."
+        help="Turns off the shuffle buffer.",
     )
     parser.add_argument(
         "--logs",
@@ -169,10 +182,12 @@ def parse_args(args):
         "--epochs", type=int, default=32, help="Number of epochs to train for."
     )
     parser.add_argument(
-        "--epochs-cooldown", type=int, default=None,
-        help="When scheduler w/ cooldown used, perform cooldown from total_epochs - cooldown_epochs onwards."
+        "--epochs-cooldown",
+        type=int,
+        default=None,
+        help="When scheduler w/ cooldown used, perform cooldown from total_epochs - cooldown_epochs onwards.",
     )
-    parser.add_argument("--optimizer", default='adamw', help="Optimizer.")
+    parser.add_argument("--optimizer", default="adamw", help="Optimizer.")
     parser.add_argument("--lr", type=float, default=None, help="Learning rate.")
     parser.add_argument("--beta1", type=float, default=None, help="Adam beta 1.")
     parser.add_argument("--beta2", type=float, default=None, help="Adam beta 2.")
@@ -192,7 +207,7 @@ def parse_args(args):
         "--z-loss-coefficient",
         type=float,
         default=0.0,
-        help="regularization term to make sure logits not too big, based on: https://github.com/google-research/t5x/blob/main/t5x/losses.py#L33-L38"
+        help="regularization term to make sure logits not too big, based on: https://github.com/google-research/t5x/blob/main/t5x/losses.py#L33-L38",
     )
     parser.add_argument(
         "--log-logit-mean",
@@ -217,20 +232,26 @@ def parse_args(args):
     parser.add_argument(
         "--lr-scheduler",
         type=str,
-        default='cosine',
+        default="cosine",
         help="LR scheduler. One of: 'cosine', 'const' (constant), 'const-cooldown' (constant w/ cooldown). Default: cosine",
     )
     parser.add_argument(
-        "--lr-cooldown-end", type=float, default=0.0,
-        help="End learning rate for cooldown schedule. Default: 0"
+        "--lr-cooldown-end",
+        type=float,
+        default=0.0,
+        help="End learning rate for cooldown schedule. Default: 0",
     )
     parser.add_argument(
-        "--lr-cooldown-power", type=float, default=1.0,
-        help="Power for polynomial cooldown schedule. Default: 1.0 (linear decay)"
+        "--lr-cooldown-power",
+        type=float,
+        default=1.0,
+        help="Power for polynomial cooldown schedule. Default: 1.0 (linear decay)",
     )
     parser.add_argument(
-        "--force-min-lr", type=float, default=0.0,
-        help="Force the LR to stop decaying at this value."
+        "--force-min-lr",
+        type=float,
+        default=0.0,
+        help="Force the LR to stop decaying at this value.",
     )
     parser.add_argument(
         "--save-frequency", type=int, default=1, help="How often to save checkpoints."
@@ -250,7 +271,10 @@ def parse_args(args):
         help="Compile the model, requires torch >=2.0.",
     )
     parser.add_argument(
-        "--val-frequency", type=int, default=1, help="How often to run evaluation with val data."
+        "--val-frequency",
+        type=int,
+        default=1,
+        help="How often to run evaluation with val data.",
     )
     parser.add_argument(
         "--resume",
@@ -262,13 +286,13 @@ def parse_args(args):
         "--precision",
         choices=["amp", "amp_bf16", "amp_bfloat16", "bf16", "fp16", "fp32"],
         default="amp",
-        help="Floating point precision."
+        help="Floating point precision.",
     )
     parser.add_argument(
         "--model",
         type=str,
-        default="m1b_neox",
-        help="Name of the vision backbone to use.",
+        default="open_lm_1b",
+        help="Name of the model_config to use. Can also pass a custom json config.",
     )
     parser.add_argument(
         "--pretrained",
@@ -305,7 +329,10 @@ def parse_args(args):
         help="torch.jit.trace the model for inference / eval only",
     )
     parser.add_argument(
-        "--accum-freq", type=int, default=1, help="Update the model every --acum-freq steps."
+        "--accum-freq",
+        type=int,
+        default=1,
+        help="Update the model every --acum-freq steps.",
     )
     # arguments for distributed training
     parser.add_argument(
@@ -383,20 +410,17 @@ def parse_args(args):
     )
     parser.add_argument(
         "--report-to",
-        default='',
+        default="",
         type=str,
-        help="Options are ['wandb', 'tensorboard', 'wandb,tensorboard']"
+        help="Options are ['wandb', 'tensorboard', 'wandb,tensorboard']",
     )
     parser.add_argument(
-        "--wandb-notes",
-        default='',
-        type=str,
-        help="Notes if logging with wandb"
+        "--wandb-notes", default="", type=str, help="Notes if logging with wandb"
     )
     parser.add_argument(
         "--wandb-project-name",
         type=str,
-        default='open-lm',
+        default="open-lm",
         help="Name of the project if logging with wandb.",
     )
     parser.add_argument(
@@ -413,7 +437,7 @@ def parse_args(args):
         default=None,
         help=(
             "Apply model average on these checkpoints with the specified coefficients by --average-coefficients."
-        )
+        ),
     )
     parser.add_argument(
         "--average-coefficients",
@@ -422,7 +446,7 @@ def parse_args(args):
         default=None,
         help=(
             "Average the model weights with the specified coefficients, model weights specified by --average."
-        )
+        ),
     )
     parser.add_argument(
         "--copy-codebase",
@@ -485,18 +509,18 @@ def parse_args(args):
     parser.add_argument(
         "--distill-model",
         default=None,
-        help='Which model arch to distill from, if any.'
+        help="Which model arch to distill from, if any.",
     )
     parser.add_argument(
         "--distill-pretrained",
         default=None,
-        help='Which pre-trained weights to distill from, if any.'
+        help="Which pre-trained weights to distill from, if any.",
     )
     parser.add_argument(
         "--use-bnb-linear",
         default=None,
-        help='Replace the network linear layers from the bitsandbytes library. '
-        'Allows int8 training/inference, etc.'
+        help="Replace the network linear layers from the bitsandbytes library. "
+        "Allows int8 training/inference, etc.",
     )
     add_model_args(parser)
     args = parser.parse_args(args)

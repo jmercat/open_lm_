@@ -134,7 +134,9 @@ wandb
 logs*
 *.out
 eval/*.jsonl
+eval/*.jsonl_tmp
 weights*
 out*
 eval/*_tmp
 checkpoints/
+tests/assets/*

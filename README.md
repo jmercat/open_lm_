@@ -3,6 +3,7 @@
 ![](/plots/logo.png)
 
 OpenLM is a minimal but performative language modeling (LM) repository, aimed to facilitate research on medium sized LMs. We have verified the performance of OpenLM up to 7B parameters and 256 GPUs, with larger scales planned.
+In contrast with other repositories such as Megatron, we depend only on PyTorch and Triton (via xformers) for our core modeling code.
 
 # Contents
 - [Release Notes](#release-notes)
@@ -11,10 +12,12 @@ OpenLM is a minimal but performative language modeling (LM) repository, aimed to
   - [Process training data](#process-training-data)
   - [Run training](#run-training)
   - [Evaluate Model](#evaluate-model)
+  - [Generate Text](#generate-text)
 - [Pretrained Models](#pretrained-models)
 - [Team and Acknowledgements](#team-and-acknowledgements)
 
 # Release Notes
+- 09/26/23: Public release and featured on [Laion Blog](https://laion.ai/blog/open-lm/)
 - 08/18/23: Updated README.md
 # Quickstart
 Here we'll go over a basic example where we start from a fresh install, download and preprocess some training data, and train a model.
@@ -22,11 +25,13 @@ Here we'll go over a basic example where we start from a fresh install, download
 ## Setup
 We require python >=3.9, and a current installation of pyTorch, as well as several other packages. The full list of requirements is contained in `requirements.txt` and can be installed in your python enviornment via
 ```>>> pip install -r requirements.txt```
+Next, to access `open_lm` everywhere in your virtual environment, install it using pip (from within the top level github repo)
+```>>> pip install --editable . ```
 Some considerations:
 - We like [WandB](https://wandb.ai/) and [tensorboard](https://www.tensorflow.org/tensorboard) for logging. We specify how to use these during training below.
 
 ## Process Training Data
-Next you must specify a collection of tokenized data. For the purposes of this example, we will use a recent dump of english Wikipedia, available on HuggingFace. To download this locally, we've included a script located at [datapreprocess/wiki_download.py](#datapreprocess/wiki_download.py). All you have to do is specify an output directory for where the raw data should be stored:
+Next you must specify a collection of tokenized data. For the purposes of this example, we will use a recent dump of english Wikipedia, available on HuggingFace. To download this locally, we've included a script located at [datapreprocess/wiki_download.py](datapreprocess/wiki_download.py). All you have to do is specify an output directory for where the raw data should be stored:
 ```
 python datapreprocess/wiki_download.py --output-dir path/to/raw_data
 ```
@@ -107,9 +112,26 @@ cd eval
 
 python eval_openlm_ckpt.py \
 --eval-yaml in_memory_hf_eval.yaml \
---model open_lm_3b  \
+--model open_lm_1b  \
 --checkpoint /path/to/openlm_checkpoint.pt
+--positional_embedding_type head_rotary
+
 ```
+Note that `--positional_embedding_type head_rotary` is only necessary if using the pretrained `open_lm_1b` model hosted below. See discussion in the next section about this.
+
+## Generate Text
+One can also use a trained model to generate text. This is accessible via the script located at [scripts/generate.py](scripts/generate.py). The parameters are similar to those used in evaluation:
+```
+cd scripts
+
+python generate.py \
+--model open_lm_1b \
+--checkpoint /path/to/openlm_checkpoint.pt \
+--positional_embedding_type head_rotary \
+--input-text "Please give me a recipe for chocolate chip cookies"
+```
+
+Again, note that `--positional_embedding_type head_rotary` is only necessary for the pretrained `open_lm_1b` model hosted below. 
 
 # Pretrained Models
 
@@ -117,7 +139,7 @@ python eval_openlm_ckpt.py \
 OpenLM 1B is a ~1Billion parameter model trained on a 1.6T token dataset which consists of a mix of RedPajama, Pile, S2ORC, The Pile of Law, Deepmind Math, and RealNews (the full mixture of training data is described in [more detail here](https://docs.google.com/spreadsheets/d/1YW-_1vGsSPmVtEt2oeeJOecH6dYX2SuEuhOwZyGwy4k/edit?usp=sharing)).
 The model checkpoint can be downloaded from [HuggingFace here](https://huggingface.co/mlfoundations/open_lm_1B/tree/main).
 The script used to train this model (for config-copying purposes) is [located here](https://github.com/mlfoundations/open_lm/blob/main/scripts/train_example.sh).
-Once this checkpoint has been downloaded, you can evaluate it by following the directions in the [Evaluate Model](#evaluate-model) section above and passing `--rotary-old` (see note below).
+Once this checkpoint has been downloaded, you can evaluate it by following the directions in the [Evaluate Model](#evaluate-model) section above and passing `--positional_embedding_type head_rotary` or setting `"positional_embedding_type": "head_rotary"` in the model config (see note below).
 
 Note: We trained this model with rotary embeddings applied to the _head_
 dimension, which is the default in xformers as of 09/01/2023. Since these models
@@ -125,7 +147,7 @@ were trained, we have updated openlm to correctly apply the rotary embeddings to
 the sequence dimension (see
 [this issue](https://github.com/mlfoundations/open_lm/issues/4) and [this
 issue](https://github.com/facebookresearch/xformers/issues/841) for details).
-To evaluate these models, ensure you use the `m1b_neox_rotary_old.json` config.
+To evaluate these models, ensure you use the `"positional_embedding_type": "head_rotary"` in the model config.
 
 | **OpenLM-1B** | **250B Tokens** | **500B tokens** | **750B tokens** | **1T Tokens** | **1.25T Tokens** | **1.5T Tokens** | **1.6T Tokens** |
 |----------------|-----------------|-----------------|-----------------|---------------|------------------|-----------------|-----------------|
@@ -185,6 +207,24 @@ OpenLM 7B is not yet done training, but we've released a checkpoint at 1.25T tok
 | **Average**     |        **0.57** |        **0.58** |        **0.60** |        **0.60** |      **0.60** |         **0.61** |                 |                 |     **0.64** |   **0.64** |
 | **MMLU-5 shot** |                 |                 |                 |                 |               |         **0.34** |                 |                 |     **0.34** |            |
 
+# Unit tests
+
+For unit tests we use `pytest`. Either
+
+```
+pip install pytest
+```
+or create the `open_lm_tests` conda environment by running
+```
+conda env create --file environment-tests.yml
+```
+
+Tests live in the `tests/` folder.
+
+To run tests make sure you are on a machine with a GPU and run:
+```
+pytest tests/
+```
 
 # Team and acknowledgements
 
