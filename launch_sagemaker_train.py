@@ -20,16 +20,16 @@ def run_command(command):
     subprocess.run(command, shell=True, check=True)
 
 
-def get_image(user, build_image=False, update_image=False):
-    os.environ['AWS_PROFILE'] = 'poweruser'
-    account = subprocess.getoutput("aws --profile poweruser sts get-caller-identity --query Account --output text")
+def get_image(user, build_image=False, update_image=False, profile='poweruser'):
+    os.environ['AWS_PROFILE'] = f'{profile}'
+    account = subprocess.getoutput(f"aws --profile {profile} sts get-caller-identity --query Account --output text")
     algorithm_name = f"{user}-{NAME}"
     region = 'us-east-1'
     fullname = f"{account}.dkr.ecr.{region}.amazonaws.com/{algorithm_name}:latest"
     if not build_image and not update_image:
         return fullname
 
-    login_cmd = f"aws ecr get-login-password --region {region} --profile poweruser | docker login --username AWS --password-stdin"
+    login_cmd = f"aws ecr get-login-password --region {region} --profile ${profile} | docker login --username AWS --password-stdin"
 
     if build_image:
         print("Building container")
@@ -65,6 +65,8 @@ def main():
     parser.add_argument("--local", action="store_true")
     parser.add_argument("--user", required=True, help="User name")
     parser.add_argument("--cfg-path", required=True, help="Launch config")
+    parser.add_argument('--profile', default='poweruser', help='AWS profile to use')
+    parser.add_argument('--instance-count', default=1, type=int, help='Number of instances to use')
     args = parser.parse_args()
 
     setup_tmp_name =  "./setup_renamed_for_sagemaker.py"
@@ -78,7 +80,7 @@ def main():
 
 
 def main_after_setup_move(args):
-    image = get_image(args.user, build_image=args.build, update_image=args.update)
+    image = get_image(args.user, build_image=args.build, update_image=args.update, profile=args.profile)
 
     ##########
     # Create session and make sure of account and region
@@ -106,7 +108,7 @@ def main_after_setup_move(args):
 
     checkpoint_local_path = "/opt/ml/checkpoints"
 
-    instance_count = 32
+    instance_count = args.instance_count
     with open(args.cfg_path, "r") as f:
         train_args = yaml.safe_load(f)
     train_args["logs"] = checkpoint_local_path if not args.local else "./logs/debug"
