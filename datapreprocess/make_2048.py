@@ -51,10 +51,18 @@ def upload_to_s3_and_remove(fname):
 
 @contextmanager
 def get_item_reader(file_name):
-    """ Creates iterator for reading .jsonl files or Zstd compressed .jsonl files """
+    """ Creates iterator for reading .jsonl files, .parquet files, or Zstd compressed .jsonl files """
+    
     if file_name.endswith('.jsonl'):
         with jsonlines.open(file_name) as reader:
             yield reader
+    elif file_name.endswith('.parquet'):
+        try:
+            import pyarrow.parquet as pq
+        except ImportError:
+            raise ImportError('Please install pyarrow to read parquet files')
+        pf = pq.read_table(file_name)
+        yield pf.to_pylist()
     else:
         dctx = zstd.ZstdDecompressor()
         with open(file_name, 'rb') as compressed_file:
@@ -79,7 +87,7 @@ def pop_random(els):
 # ======================================================
 # These get called in a threaded way
 
-def process_files(file_list, buffer, enc, buffer_lock):
+def process_files(file_list, buffer, enc, buffer_lock, data_field):
     remaining_tokens = []
     queue = []
 
@@ -93,7 +101,7 @@ def process_files(file_list, buffer, enc, buffer_lock):
 
         with get_item_reader(file_name) as item_reader:
             for item in item_reader:
-                string = item['text']
+                string = item[data_field]
                 try:
                     tokens = remaining_tokens + enc(string) + [EOT_TOKEN]
                     remaining_tokens = []
@@ -120,8 +128,7 @@ def process_files(file_list, buffer, enc, buffer_lock):
                                 dump_queue_to_buffer()
                             with buffer_lock:
                                 buffer.append(chunk)
-
-def process_custom_files(file_list, buffer, enc, buffer_lock):
+def process_custom_files(file_list, buffer, enc, buffer_lock, data_field):
     remaining_tokens = []
     queue = []
 
@@ -136,7 +143,7 @@ def process_custom_files(file_list, buffer, enc, buffer_lock):
         with get_item_reader(file_name) as item_reader:
             for list_item in item_reader:
                 for item in list_item:
-                    string = item['content']
+                    string = item[data_field]
                     try:
                         tokens = remaining_tokens + enc(string) + [EOT_TOKEN]
                         remaining_tokens = []
@@ -216,7 +223,7 @@ def tokenize_eleutherai(tokenizer, string):
 # =           Main function + Argument parsing            =
 # =========================================================
 
-def main(input_files, output_dir, tokenizer="EleutherAI/gpt-neox-20b", num_workers=32, num_consumers=8, upload_to_s3=False, custom_files=False):
+def main(input_files, output_dir, tokenizer="EleutherAI/gpt-neox-20b", num_workers=32, num_consumers=8, upload_to_s3=False, custom_files=False, data_field="text"):
 
     if custom_files:
         process_fct = process_custom_files
@@ -244,7 +251,7 @@ def main(input_files, output_dir, tokenizer="EleutherAI/gpt-neox-20b", num_worke
     for i in range(num_workers):
         start = i * files_per_worker
         end = (i + 1) * files_per_worker if i < num_workers - 1 else len(input_files)
-        t = threading.Thread(target=process_fct, args=(input_files[start:end], buffer, tokenize, buffer_lock))
+        t = threading.Thread(target=process_fct, args=(input_files[start:end], buffer, tokenize, buffer_lock, data_field))
         t.start()
         threads.append(t)
 
@@ -264,7 +271,8 @@ if __name__ == "__main__":
     parser.add_argument("--num-consumers", type=int, default=8)
     parser.add_argument("--upload-to-s3", action='store_true')
     parser.add_argument("--custom-files", action='store_true')
+    parser.add_argument("--data-field", type=str, default="text")
 
     args = parser.parse_args()    
 
-    main(args.input_files, args.output_dir, args.tokenizer, args.num_workers, args.num_consumers, args.upload_to_s3, args.custom_files)
+    main(args.input_files, args.output_dir, args.tokenizer, args.num_workers, args.num_consumers, args.upload_to_s3, args.custom_files, args.data_field)
