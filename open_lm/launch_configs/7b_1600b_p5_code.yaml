@@ -1,0 +1,38 @@
+accum-freq: 4
+beta1: 0.9
+beta2: 0.95
+data-key: "json"
+dataset-resampled: True
+delete-previous-checkpoint: False
+# Total 25B * 50 = 1T tokens
+epochs: 50
+fsdp: True
+fsdp-limit-all-gathers: True
+grad-checkpointing: False
+grad-clip-norm: 1
+log-every-n-steps: 20
+model: "open_lm_7b"
+name: "7b_p5_code"
+precision: "amp_bfloat16"
+report-to: "wandb"
+seed: 124
+train-data-mix-weights: "0.9::0.0725::0.0275"
+train-data: "openlm_code_mix_tri_s3"
+train-num-samples: 25_000_000_000
+wandb-project-name: "lm1"
+workers: 4
+
+# Some important parameters, double checked with Mitchell:
+batch-size: 16
+ffn-type: swiglu
+fsdp-amp: False
+fsdp-pure-bf16: True
+lr: 3e-4
+lr-cooldown-end: 3e-5
+model-norm: "gain_only_lp_layer_norm"
+qk-norm: True
+warmup: 5000
+wd: 0.1
+z-loss-coefficient: 1e-4
+resume: s3://tri-ml-sandbox-16011-us-east-1-datasets/sagemaker/achal.dave/openlm-p5/achal-dave-openlm-p5_7b_p5_2023-10-29-02-47-37-258/checkpoint/7b_p5/checkpoints/epoch_64.pt
+# resume: ./checkpoints/s3/tri-ml-sandbox-16011-us-east-1-datasets/sagemaker/achal.dave/openlm-p5/achal-dave-openlm-p5_7b_p5_2023-10-24-14-18-09-185/checkpoint/7b_p5/checkpoints/epoch_135.pt

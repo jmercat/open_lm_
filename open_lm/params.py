@@ -558,7 +558,15 @@ def parse_args(args):
             "pipe:aws s3 cp s3://tri-ml-datasets/openlm/data/rpj_tokenized_upsampled_eleutherai/shard_{00000000..00099999}.tar -",
             "pipe:aws s3 cp s3://tri-ml-datasets/openlm/data/2T_no_rpj_tokenized_upsampled_25k_shard/shard_{00000000..00024999}.tar -"
         ]
+    elif args.train_data == "openlm_code_mix_tri_s3":
+        args.train_data = [
+            "pipe:aws s3 cp s3://tri-ml-datasets/starcoder/ray_tokenized_renamed/shard_{0000000..0052911}.tar -",
+            "pipe:aws s3 cp s3://tri-ml-datasets/openlm/data/rpj_tokenized_upsampled_eleutherai/shard_{00000000..00099999}.tar -",
+            "pipe:aws s3 cp s3://tri-ml-datasets/openlm/data/2T_no_rpj_tokenized_upsampled_25k_shard/shard_{00000000..00024999}.tar -"
+        ]
+        print(f"Using {args.train_data=}")
     if args.train_data_mix_weights is not None:
         args.train_data_mix_weights = [float(x) for x in args.train_data_mix_weights.split("::")]
+        print(f"Using {args.train_data_mix_weights=}")
 
     return args
