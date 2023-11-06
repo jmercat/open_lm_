@@ -140,3 +140,4 @@ out*
 eval/*_tmp
 checkpoints/
 tests/assets/*
+.vscode/

@@ -29,6 +29,7 @@ from torch.distributed.fsdp import (
 )
 from torch.distributed.fsdp.wrap import transformer_auto_wrap_policy
 
+from open_lm.data import proc_token
 from open_lm.model import Block
 from open_lm.losses import CrossEntropyLossWithZLoss
 
@@ -144,7 +145,27 @@ def load_optimizer(args, model, optimizer, scaler):
         logging.info(f"=> WARNING: not resuming optimizer.")
 
 
-def save_checkpoint(args, model, optimizer, scaler, completed_epoch, evaluation_loss):
+def load_data_chunks(args):
+    checkpoint = pt_load(args.resume, map_location="cpu")
+    if "next_chunk" in checkpoint and "samples_seen" in checkpoint:
+        return checkpoint["next_chunk"], checkpoint["samples_seen"]
+    else:
+        logging.info(
+            f"=> WARNING: tried to resume a checkpoint without data chunk info. Assuming next_chunk = 0."
+        )
+        return 0, 0
+
+
+def save_checkpoint(
+    args,
+    model,
+    optimizer,
+    scaler,
+    completed_epoch,
+    evaluation_loss,
+    next_chunk=None,
+    samples_seen=None,
+):
     cpu_state, optim_state = None, None
     if args.logs and args.logs.lower() != "none" and args.fsdp:
         save_policy = FullStateDictConfig(offload_to_cpu=True, rank0_only=True)
@@ -159,6 +180,12 @@ def save_checkpoint(args, model, optimizer, scaler, completed_epoch, evaluation_
             "state_dict": cpu_state if args.fsdp else model.state_dict(),
             "evaluation_loss": evaluation_loss,
         }
+        if next_chunk is not None:
+            checkpoint_dict_model["next_chunk"] = next_chunk
+
+        if samples_seen is not None:
+            checkpoint_dict_model["samples_seen"] = samples_seen
+
         checkpoint_dict_opt = {
             "epoch": completed_epoch,
             "name": args.name,
@@ -404,6 +431,23 @@ def main(args):
                 )
         model.load_state_dict(state_dict)
 
+    # Add data chunk when resuming (only for dataset without resampling)
+    if args.dataset_manifest is not None:
+        next_chunk = 0
+        samples_seen = 0
+        if args.resume is not None and args.dataset_manifest is not None:
+            next_chunk, samples_seen = load_data_chunks(args)
+            if (
+                samples_seen >= args.train_num_samples * args.epochs
+                and args.accurate_total_tokens
+            ):
+                raise RuntimeError(
+                    "Loaded a checkpoint which has already seen the desired number of tokens."
+                )
+    else:
+        next_chunk = None
+        samples_seen = None
+
     if args.distributed:
         if args.fsdp:
             # from https://pytorch.org/blog/efficient-large-scale-training-with-pytorch/
@@ -480,7 +524,7 @@ def main(args):
     optimizer = None
     scaler = None
 
-    if args.train_data or (args.dataset_metadata is not None):
+    if args.train_data or (args.dataset_manifest is not None):
         named_parameters = list(model.named_parameters())
         no_decay_params = []  # to be potentially used later
         params = [p for n, p in named_parameters if p.requires_grad]
@@ -511,8 +555,12 @@ def main(args):
         args,
         epoch=start_epoch,
         tokenizer=None,
-        skip_train=args.dataset_metadata is not None,
+        skip_train=args.dataset_manifest is not None,
     )
+
+    if args.target_mask_left is not None:
+        # tokens handled with same modulo in dataloading
+        args.target_mask_left = proc_token(args.target_mask_left, args.vocab_size)
 
     if args.torchcompile:
         logging.info("Compiling model...")
@@ -521,7 +569,7 @@ def main(args):
     # create scheduler if train
     scheduler = None
     if "train" in data and optimizer is not None:
-        if args.dataset_metadata is not None:
+        if args.dataset_manifest is not None:
             total_steps = (args.train_num_samples * args.epochs) // (
                 args.batch_size * args.world_size
             )
@@ -592,20 +640,63 @@ def main(args):
         if is_master(args):
             logging.info(f"Start epoch {epoch}")
 
-        if args.dataset_metadata is not None:
+        final_epoch = False
+        if args.dataset_manifest is not None:
             assert (
                 not args.dataset_resampled
-            ), "dataset_metadata and dataset_resampled are mutually exclusive"
-            train_data_string, num_samples = get_string_for_epoch(
-                args.train_num_samples, epoch, args.dataset_metadata
+            ), "dataset_manifest and dataset_resampled are mutually exclusive"
+            (
+                train_data_string_per_source,
+                num_samples_per_source,
+                next_chunk,
+            ) = get_string_for_epoch(
+                args.train_num_samples,
+                next_chunk,
+                args.dataset_manifest,
+                args.train_data_mix_weights,
+                args.workers * args.world_size,
             )
-            print(f"=> epoch {epoch}, training on {train_data_string}")
+            print(f"=> epoch {epoch}, training on {train_data_string_per_source}")
             if data["train"] is not None:
                 del data["train"]
-            args.train_data = train_data_string
+            args.train_data = train_data_string_per_source
+
+            total_samples = args.epochs * args.train_num_samples
+            remaining_samples = total_samples - samples_seen
+            if args.no_skip_tokens:
+                if (
+                    remaining_samples < sum(num_samples_per_source)
+                    and args.accurate_total_tokens
+                ):
+                    remaining_samples_per_source = [
+                        int(
+                            np.ceil(
+                                args.train_data_mix_weights[i]
+                                * remaining_samples
+                                / sum(args.train_data_mix_weights)
+                            )
+                        )
+                        for i in range(len(args.train_data_mix_weights))
+                    ]
+                    chosen_num_samples = remaining_samples_per_source
+                    logging.info(
+                        "Model has seen the desired number of tokens. Running one final epoch."
+                    )
+                    final_epoch = True
+                else:
+                    chosen_num_samples = num_samples_per_source
+            else:
+                chosen_num_samples = None
+
             data["train"] = get_wds_dataset(
-                args, True, epoch=epoch, force_num_samples=num_samples
-            )
+                args, True, epoch, force_num_samples=chosen_num_samples, data_key=args.data_key,
+            )                
+
+        try:
+            prev_step = int(optimizer.state_dict()["state"][0]["step"].item())
+        except KeyError:
+            prev_step = 0
+
         if args.distributed:
             dist.barrier()
 
@@ -624,6 +715,9 @@ def main(args):
         if args.distributed:
             dist.barrier()
 
+        steps_done_epoch = int(optimizer.state_dict()["state"][0]["step"].item()) - prev_step
+        samples_seen = samples_seen + steps_done_epoch * args.batch_size * args.world_size
+
         if not success:
             logging.info(f"Training exiting due to NaN value")
             break
@@ -638,8 +732,19 @@ def main(args):
         # 613 - 610 at halfway
         # Saving checkpoints.
         save_checkpoint(
-            args, model, optimizer, scaler, completed_epoch, evaluation_loss
+            args,
+            model,
+            optimizer,
+            scaler,
+            completed_epoch,
+            evaluation_loss,
+            next_chunk=next_chunk,
+            samples_seen=samples_seen,
         )
+
+        if final_epoch:
+            logging.info("Ending training due to data exhaustion.")
+            break
 
     if args.wandb and is_master(args):
         wandb.finish()
