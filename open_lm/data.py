@@ -295,6 +295,13 @@ class ResampledShards2(IterableDataset):
                 )
 
 
+def pad_seqlen(seq_len, x):
+    # Add a pad token if we are off by one in sequence length
+    if len(x) == seq_len:
+        x = x + [0]
+    return x
+
+
 def filter_lt_seqlen(seq_len, x):
     valid_sample = len(x[0]) > seq_len
     if not valid_sample:
@@ -411,6 +418,7 @@ def get_wds_dataset(
                         json=partial(preprocess_json, vocab_size=args.vocab_size)
                     ),
                     wds.to_tuple("json"),
+                    wds.map_tuple(partial(pad_seqlen, args.seq_len)),
                     wds.select(partial(filter_lt_seqlen, args.seq_len)),
                     wds.batched(args.batch_size, partial=not is_train),
                 ]
@@ -422,6 +430,7 @@ def get_wds_dataset(
                         txt=partial(preprocess_txt, vocab_size=args.vocab_size)
                     ),
                     wds.to_tuple("txt"),
+                    wds.map_tuple(partial(pad_seqlen, args.seq_len)),
                     wds.select(partial(filter_lt_seqlen, args.seq_len)),
                     wds.batched(args.batch_size, partial=not is_train),
                 ]
