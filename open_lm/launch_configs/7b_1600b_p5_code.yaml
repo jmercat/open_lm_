@@ -4,8 +4,8 @@ beta2: 0.95
 data-key: "json"
 dataset-resampled: True
 delete-previous-checkpoint: False
-# Total 25B * 50 = 1T tokens
-epochs: 50
+# Total 25B * 40 = 1T tokens
+epochs: 40
 fsdp: True
 fsdp-limit-all-gathers: True
 grad-checkpointing: False
@@ -35,4 +35,5 @@ warmup: 5000
 wd: 0.1
 z-loss-coefficient: 1e-4
 resume: s3://tri-ml-sandbox-16011-us-east-1-datasets/sagemaker/achal.dave/openlm-p5/achal-dave-openlm-p5_7b_p5_2023-10-29-02-47-37-258/checkpoint/7b_p5/checkpoints/epoch_64.pt
+skip-optimizer-resume: True
 # resume: ./checkpoints/s3/tri-ml-sandbox-16011-us-east-1-datasets/sagemaker/achal.dave/openlm-p5/achal-dave-openlm-p5_7b_p5_2023-10-24-14-18-09-185/checkpoint/7b_p5/checkpoints/epoch_135.pt

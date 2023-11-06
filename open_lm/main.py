@@ -130,7 +130,7 @@ def load_optimizer(args, model, optimizer, scaler):
         checkpoint = pt_load(potential_checkpoint, map_location="cpu")
     else:
         checkpoint = pt_load(args.resume, map_location="cpu")
-    if "optimizer" in checkpoint:
+    if "optimizer" in checkpoint and not args.skip_optimizer_resume:
         if optimizer is not None:
             osd = checkpoint["optimizer"]
             if args.fsdp:
