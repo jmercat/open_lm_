@@ -125,8 +125,6 @@ def load_model(args, model):
 
 
 def load_optimizer(args, model, optimizer, scaler):
-    if args.skip_optimizer_resume:
-        logging.info("=> WARNING: not resuming optimizer.")
     potential_checkpoint = args.resume.replace("epoch_", "optimizer_")
     if check_exists(potential_checkpoint):
         checkpoint = pt_load(potential_checkpoint, map_location="cpu")

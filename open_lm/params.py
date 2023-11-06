@@ -542,7 +542,6 @@ def parse_args(args):
         default=False,
         help="If true, will end training early if the desired token count is reached. Requires --no-skip-tokens.",
     )
-    parser.add_argument("--skip-optimizer-resume", default=False, type=parse_bool)
 
     add_model_args(parser)
 
