@@ -22,15 +22,15 @@ def run_command(command):
 
 
 def get_image(user, build_image=False, update_image=False):
-    os.environ['AWS_PROFILE'] = 'poweruser'
-    account = subprocess.getoutput("aws --profile poweruser sts get-caller-identity --query Account --output text")
+    os.environ['AWS_PROFILE'] = 'default'
+    account = subprocess.getoutput("aws --profile default sts get-caller-identity --query Account --output text")
     algorithm_name = f"{user}-{NAME}"
     region = 'us-east-1'
     fullname = f"{account}.dkr.ecr.{region}.amazonaws.com/{algorithm_name}:latest"
     if not build_image and not update_image:
         return fullname
 
-    login_cmd = f"aws ecr get-login-password --region {region} --profile poweruser | docker login --username AWS --password-stdin"
+    login_cmd = f"aws ecr get-login-password --region {region} --profile default | docker login --username AWS --password-stdin"
 
     if build_image:
         print("Building container")
@@ -107,7 +107,7 @@ def main_after_setup_move(args):
 
     checkpoint_local_path = "/opt/ml/checkpoints"
 
-    instance_count = 30 if not args.local else 1
+    instance_count = 1 if not args.local else 1
     with open(args.cfg_path, "r") as f:
         train_args = yaml.safe_load(f)
     if "name" not in train_args:
