@@ -20,11 +20,13 @@ def run_command(command):
     subprocess.run(command, shell=True, check=True)
 
 
-def get_image(user, build_image=False, update_image=False, profile='poweruser'):
-    os.environ['AWS_PROFILE'] = f'{profile}'
-    account = subprocess.getoutput(f"aws --profile {profile} sts get-caller-identity --query Account --output text")
+def get_image(user, build_image=False, update_image=False, profile="poweruser"):
+    os.environ["AWS_PROFILE"] = f"{profile}"
+    account = subprocess.getoutput(
+        f"aws --profile {profile} sts get-caller-identity --query Account --output text"
+    )
     algorithm_name = f"{user}-{NAME}"
-    region = 'us-east-1'
+    region = "us-east-1"
     fullname = f"{account}.dkr.ecr.{region}.amazonaws.com/{algorithm_name}:latest"
     if not build_image and not update_image:
         return fullname
@@ -38,14 +40,14 @@ def get_image(user, build_image=False, update_image=False, profile='poweruser'):
             f"docker build -t {algorithm_name} .",
             f"docker tag {algorithm_name} {fullname}",
             f"{login_cmd} {fullname}",
-            f"aws ecr describe-repositories --repository-names {algorithm_name} || aws ecr create-repository --repository-name {algorithm_name}"
+            f"aws ecr describe-repositories --repository-names {algorithm_name} || aws ecr create-repository --repository-name {algorithm_name}",
         ]
     elif update_image:
         print("Updating container")
         commands = [
             f"docker build -f update.dockerfile --build-arg BASE_DOCKER={algorithm_name} -t {algorithm_name} .",
             f"docker tag {algorithm_name} {fullname}",
-            f"{login_cmd} {fullname}"
+            f"{login_cmd} {fullname}",
         ]
 
     print("\n".join(commands))
@@ -61,15 +63,19 @@ def main():
     # Use first line of file docstring as description if it exists.
     parser = argparse.ArgumentParser()
     parser.add_argument("--build", action="store_true", help="Build image from scratch")
-    parser.add_argument("--update", action="store_true", help="Update code in image, don't re-build")
+    parser.add_argument(
+        "--update", action="store_true", help="Update code in image, don't re-build"
+    )
     parser.add_argument("--local", action="store_true")
     parser.add_argument("--user", required=True, help="User name")
     parser.add_argument("--cfg-path", required=True, help="Launch config")
-    parser.add_argument('--profile', default='poweruser', help='AWS profile to use')
-    parser.add_argument('--instance-count', default=1, type=int, help='Number of instances to use')
+    parser.add_argument("--profile", default="poweruser", help="AWS profile to use")
+    parser.add_argument(
+        "--instance-count", default=1, type=int, help="Number of instances to use"
+    )
     args = parser.parse_args()
 
-    setup_tmp_name =  "./setup_renamed_for_sagemaker.py"
+    setup_tmp_name = "./setup_renamed_for_sagemaker.py"
     # print(f"Renaming ./setup.py to {setup_tmp_name}")
     # os.rename("./setup.py", setup_tmp_name)
     try:
@@ -80,7 +86,12 @@ def main():
 
 
 def main_after_setup_move(args):
-    image = get_image(args.user, build_image=args.build, update_image=args.update, profile=args.profile)
+    image = get_image(
+        args.user,
+        build_image=args.build,
+        update_image=args.update,
+        profile=args.profile,
+    )
 
     ##########
     # Create session and make sure of account and region
@@ -123,10 +134,11 @@ def main_after_setup_move(args):
 
         return job_name
 
-
     job_name = get_job_name(base_job_name, train_args)
 
-    output_root = f"s3://tri-ml-sandbox-16011-us-east-1-datasets/sagemaker/{args.user}/{NAME}/"
+    output_root = (
+        f"s3://tri-ml-sandbox-16011-us-east-1-datasets/sagemaker/{args.user}/{NAME}/"
+    )
     output_s3 = os.path.join(output_root, job_name)
 
     estimator = PyTorch(

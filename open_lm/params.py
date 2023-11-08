@@ -16,9 +16,9 @@ def parse_bool(arg):
     '--bool_flag False' will parse as True. See
     <https://stackoverflow.com/q/15008758/1291812>
     """
-    if arg == 'True':
+    if arg == "True":
         return True
-    elif arg == 'False':
+    elif arg == "False":
         return False
     else:
         raise argparse.ArgumentTypeError("Expected 'True' or 'False'.")
@@ -61,7 +61,7 @@ def add_model_args(parser):
         "--ffn-type",
         choices=["swiglu", "gelu"],
         default="swiglu",
-        help="Type of feedforward layer to use. This might be overridden by the model config."
+        help="Type of feedforward layer to use. This might be overridden by the model config.",
     )
     parser.add_argument(
         "--qk-norm",
@@ -138,7 +138,7 @@ def parse_args(args):
         default=False,
         type=parse_bool,
         choices=[True, False],
-        help="Whether to use sampling with replacement for webdataset shard selection."
+        help="Whether to use sampling with replacement for webdataset shard selection.",
     )
     parser.add_argument(
         "--dataset-metadata",
@@ -206,14 +206,15 @@ def parse_args(args):
         default=False,
         type=parse_bool,
         choices=[True, False],
-        help="Whether to log the logit mean to wandb etc."
+        help="Whether to log the logit mean to wandb etc.",
     )
     parser.add_argument(
         "--use-bn-sync",
         default=False,
         type=parse_bool,
         choices=[True, False],
-        help="Whether to use batch norm sync.")
+        help="Whether to use batch norm sync.",
+    )
     parser.add_argument(
         "--skip-scheduler",
         type=parse_bool,
@@ -341,28 +342,28 @@ def parse_args(args):
         default=False,
         type=parse_bool,
         choices=[True, False],
-        help="Use FullyShardedDataParallel for distributed training."
+        help="Use FullyShardedDataParallel for distributed training.",
     )
     parser.add_argument(
         "--fsdp-cpu-offload",
         default=False,
         type=parse_bool,
         choices=[True, False],
-        help="CPU offloading for FSDP and checkpoint saving. This does not work with gradient accumulation."
+        help="CPU offloading for FSDP and checkpoint saving. This does not work with gradient accumulation.",
     )
     parser.add_argument(
         "--fsdp-use-orig-params",
         default=False,
         type=parse_bool,
         choices=[True, False],
-        help="Passed into the FSDP constructor. This does not work for OPT models. Enables param_groups for weight_decay."
+        help="Passed into the FSDP constructor. This does not work for OPT models. Enables param_groups for weight_decay.",
     )
     parser.add_argument(
         "--fsdp-amp",
         default=False,
         type=parse_bool,
         choices=[True, False],
-        help="Use FullyShardedDataParallel for distributed training."
+        help="Use FullyShardedDataParallel for distributed training.",
     )
     parser.add_argument(
         "--fsdp-pure-bf16",
@@ -378,6 +379,12 @@ def parse_args(args):
     )
     parser.add_argument(
         "--fsdp-hybrid",
+        default=False,
+        type=parse_bool,
+        choices=[True, False],
+    )
+    parser.add_argument(
+        "--fsdp-shard-grad-op",
         default=False,
         type=parse_bool,
         choices=[True, False],
@@ -419,7 +426,7 @@ def parse_args(args):
         default=False,
         type=parse_bool,
         choices=[True, False],
-        help="If true, more information is logged."
+        help="If true, more information is logged.",
     )
     parser.add_argument(
         "--average",
@@ -444,7 +451,7 @@ def parse_args(args):
         default=False,
         type=parse_bool,
         choices=[True, False],
-        help="If true, we copy the entire base on the log directory, and execute from there."
+        help="If true, we copy the entire base on the log directory, and execute from there.",
     )
     parser.add_argument(
         "--ddp-static-graph",
@@ -458,11 +465,9 @@ def parse_args(args):
         default=False,
         type=parse_bool,
         choices=[True, False],
-        help="Don't set device index from local rank (when CUDA_VISIBLE_DEVICES restricted to one per proc)."
+        help="Don't set device index from local rank (when CUDA_VISIBLE_DEVICES restricted to one per proc).",
     )
-    parser.add_argument(
-        "--seed", type=int, default=0, help="Default random seed."
-    )
+    parser.add_argument("--seed", type=int, default=0, help="Default random seed.")
     parser.add_argument(
         "--grad-clip-norm", type=float, default=None, help="Gradient clip."
     )
@@ -495,7 +500,7 @@ def parse_args(args):
         default=False,
         type=parse_bool,
         choices=[True, False],
-        help="If true, delete previous checkpoint after storing a new one."
+        help="If true, delete previous checkpoint after storing a new one.",
     )
     parser.add_argument(
         "--distill-model",
@@ -525,9 +530,13 @@ def parse_args(args):
     if args.train_data == "openlm_mix_tri_s3":
         args.train_data = [
             "pipe:aws s3 cp s3://tri-ml-datasets/openlm/data/rpj_tokenized_upsampled_eleutherai/shard_{00000000..00099998}.tar -",
-            "pipe:aws s3 cp s3://tri-ml-datasets/openlm/data/2T_no_rpj_tokenized_upsampled_25k_shard/shard_{00000000..00024998}.tar -"
+            "pipe:aws s3 cp s3://tri-ml-datasets/openlm/data/2T_no_rpj_tokenized_upsampled_25k_shard/shard_{00000000..00024998}.tar -",
         ]
+    else:
+        args.train_data = args.train_data.split("::")
     if args.train_data_mix_weights is not None:
-        args.train_data_mix_weights = [float(x) for x in args.train_data_mix_weights.split("::")]
+        args.train_data_mix_weights = [
+            float(x) for x in args.train_data_mix_weights.split("::")
+        ]
 
     return args

@@ -59,10 +59,12 @@ def sample_chunk(chunk, seq_len):
     elif chunk.shape[1] > seq_len + 1:
         start_idx = torch.randint(0, chunk.shape[1] - seq_len + 1, (1,)).item()
     else:
-        raise Exception(f"Invalid sequence length: Sequence length {seq_len} > {chunk.shape[1]} Chunk size")
+        raise Exception(
+            f"Invalid sequence length: Sequence length {seq_len} > {chunk.shape[1]} Chunk size"
+        )
 
-    inputs = chunk[:, start_idx:start_idx+seq_len-1]
-    targets = chunk[:, start_idx+1:start_idx+seq_len]
+    inputs = chunk[:, start_idx : start_idx + seq_len - 1]
+    targets = chunk[:, start_idx + 1 : start_idx + seq_len]
     return inputs, targets
 
 
@@ -134,7 +136,8 @@ def train_one_epoch(
 
                     local_loss = (
                         loss(out.reshape(-1, args.vocab_size), targets_ii.reshape(-1))
-                        * inputs_ii.shape[0] / inputs.shape[0]
+                        * inputs_ii.shape[0]
+                        / inputs.shape[0]
                     )
                 backward(local_loss, scaler)
                 if ii == 0:
@@ -220,6 +223,7 @@ def train_one_epoch(
 
     # end for
     return True
+
 
 @torch.inference_mode()
 def evaluate(model, data, start_epoch, args, writer):

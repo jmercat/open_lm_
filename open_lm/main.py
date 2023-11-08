@@ -443,8 +443,13 @@ def main(args):
             if args.fsdp_backward_prefetch:
                 fsdp_kwargs["backward_prefetch"] = BackwardPrefetch.BACKWARD_PRE
             if args.fsdp_hybrid:
+                assert "sharding_strategy" not in fsdp_kwargs
                 fsdp_kwargs["sharding_strategy"] = ShardingStrategy.HYBRID_SHARD
+            if args.fsdp_shard_grad_op:
+                assert "sharding_strategy" not in fsdp_kwargs
+                fsdp_kwargs["sharding_strategy"] = ShardingStrategy.SHARD_GRAD_OP
             if args.fsdp_hybrid_o2:
+                assert "sharding_strategy" not in fsdp_kwargs
                 fsdp_kwargs["sharding_strategy"] = ShardingStrategy._HYBRID_SHARD_ZERO2
             print("=> FSDP kwargs: ", fsdp_kwargs)
 
