@@ -27,6 +27,7 @@ batch-size: 16
 ffn-type: swiglu
 fsdp-amp: False
 fsdp-pure-bf16: True
+fsdp-backward-prefetch: True
 lr: 3e-4
 lr-cooldown-end: 3e-5
 model-norm: "gain_only_lp_layer_norm"
@@ -34,4 +35,5 @@ qk-norm: True
 warmup: 5000
 wd: 0.1
 z-loss-coefficient: 1e-4
-pretrained: s3://tri-ml-sandbox-16011-us-east-1-datasets/sagemaker/achal.dave/openlm-p5/achal-dave-openlm-p5_7b_p5_2023-10-29-02-47-37-258/checkpoint/7b_p5/checkpoints/epoch_64.pt
+# pretrained: s3://tri-ml-sandbox-16011-us-east-1-datasets/sagemaker/achal.dave/openlm-p5/achal-dave-openlm-p5_7b_p5_2023-10-29-02-47-37-258/checkpoint/7b_p5/checkpoints/epoch_64.pt
+resume: s3://tri-ml-sandbox-16011-us-east-1-datasets/sagemaker/achal.dave/openlm-p5/achal-dave-openlm-p5_7b_p5_code_2023-11-07-03-03-48-973/checkpoint/7b_p5_code/checkpoints/epoch_1.pt
