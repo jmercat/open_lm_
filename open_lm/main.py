@@ -83,10 +83,7 @@ def get_latest_checkpoint(path: str, remote: bool):
         print(result)
         if result.returncode == 1:
             return None
-        checkpoints = [
-            os.path.join(path, x.split(" ")[-1])
-            for x in result.stdout.decode().split("\n")[:-1]
-        ]
+        checkpoints = [os.path.join(path, x.split(" ")[-1]) for x in result.stdout.decode().split("\n")[:-1]]
     else:
         checkpoints = glob.glob(path + "**/epoch_*.pt", recursive=True)
     if checkpoints:
@@ -133,9 +130,7 @@ def load_optimizer(args, model, optimizer, scaler):
         if optimizer is not None:
             osd = checkpoint["optimizer"]
             if args.fsdp:
-                osd = FSDP.optim_state_dict_to_load(
-                    model=model, optim=optimizer, optim_state_dict=osd
-                )
+                osd = FSDP.optim_state_dict_to_load(model=model, optim=optimizer, optim_state_dict=osd)
             optimizer.load_state_dict(osd)
             logging.info(f"=> resuming optimizer")
         if scaler is not None and "scaler" in checkpoint:
@@ -168,9 +163,7 @@ def save_checkpoint(args, model, optimizer, scaler, completed_epoch, evaluation_
         if scaler is not None:
             checkpoint_dict_opt["scaler"] = scaler.state_dict()
 
-        if completed_epoch == args.epochs or (
-            args.save_frequency > 0 and (completed_epoch % args.save_frequency) == 0
-        ):
+        if completed_epoch == args.epochs or (args.save_frequency > 0 and (completed_epoch % args.save_frequency) == 0):
             torch.save(
                 checkpoint_dict_model,
                 os.path.join(args.checkpoint_path, f"epoch_{completed_epoch}.pt"),
@@ -181,14 +174,10 @@ def save_checkpoint(args, model, optimizer, scaler, completed_epoch, evaluation_
             )
 
         if args.delete_previous_checkpoint:
-            previous_checkpoint = os.path.join(
-                args.checkpoint_path, f"epoch_{completed_epoch - 1}.pt"
-            )
+            previous_checkpoint = os.path.join(args.checkpoint_path, f"epoch_{completed_epoch - 1}.pt")
             if os.path.exists(previous_checkpoint):
                 os.remove(previous_checkpoint)
-            previous_checkpoint = os.path.join(
-                args.checkpoint_path, f"optimizer_{completed_epoch - 1}.pt"
-            )
+            previous_checkpoint = os.path.join(args.checkpoint_path, f"optimizer_{completed_epoch - 1}.pt")
             if os.path.exists(previous_checkpoint):
                 os.remove(previous_checkpoint)
 
@@ -237,9 +226,7 @@ def main(args):
         log_filename = f"out-{args.rank}" if args.log_local else "out.log"
         args.log_path = os.path.join(log_base_path, log_filename)
         if os.path.exists(args.log_path) and not resume_latest:
-            print(
-                "Error. Experiment already exists. Use --name {} to specify a new experiment."
-            )
+            print("Error. Experiment already exists. Use --name {} to specify a new experiment.")
             return -1
 
     # Setup text logger
@@ -251,9 +238,7 @@ def main(args):
     args.tensorboard = "tensorboard" in args.report_to or "all" in args.report_to
     args.checkpoint_path = os.path.join(log_base_path, "checkpoints")
     if is_master(args):
-        args.tensorboard_path = (
-            os.path.join(log_base_path, "tensorboard") if args.tensorboard else ""
-        )
+        args.tensorboard_path = os.path.join(log_base_path, "tensorboard") if args.tensorboard else ""
         for dirname in [args.tensorboard_path, args.checkpoint_path]:
             if dirname:
                 os.makedirs(dirname, exist_ok=True)
@@ -267,9 +252,7 @@ def main(args):
         if args.remote_sync is not None:
             checkpoint_path = os.path.join(args.remote_sync, args.name, "checkpoints")
             if args.save_most_recent:
-                print(
-                    "Error. Cannot use save-most-recent with remote_sync and resume latest."
-                )
+                print("Error. Cannot use save-most-recent with remote_sync and resume latest.")
                 return -1
             if args.remote_sync_protocol != "s3":
                 print("Error. Sync protocol not supported when using resume latest.")
@@ -286,9 +269,7 @@ def main(args):
                     resume_from = None
             else:
                 # otherwise, list checkpoint dir contents and pick the newest checkpoint
-                resume_from = get_latest_checkpoint(
-                    checkpoint_path, remote=args.remote_sync is not None
-                )
+                resume_from = get_latest_checkpoint(checkpoint_path, remote=args.remote_sync is not None)
             if resume_from:
                 logging.info(f"Found latest resume checkpoint at {resume_from}.")
             else:
@@ -383,25 +364,16 @@ def main(args):
             " with coefficients: ",
             args.average_coefficients,
         )
-        assert (
-            num_models_to_average > 1
-        ), "num_models_to_average must be > 1 - else use --pretrained"
+        assert num_models_to_average > 1, "num_models_to_average must be > 1 - else use --pretrained"
         if args.average_coefficients is None:
-            args.average_coefficients = [
-                1.0 / num_models_to_average
-            ] * num_models_to_average
+            args.average_coefficients = [1.0 / num_models_to_average] * num_models_to_average
         else:
             assert len(args.average_coefficients) == num_models_to_average
-        state_dict = {
-            k: v * args.average_coefficients[0]
-            for k, v in get_state_dict(args.average[0]).items()
-        }
+        state_dict = {k: v * args.average_coefficients[0] for k, v in get_state_dict(args.average[0]).items()}
         for i in range(1, num_models_to_average):
             state_dict_i = get_state_dict(args.average[i])
             for k in state_dict:
-                state_dict[k] = (
-                    state_dict[k] + state_dict_i[k] * args.average_coefficients[i]
-                )
+                state_dict[k] = state_dict[k] + state_dict_i[k] * args.average_coefficients[i]
         model.load_state_dict(state_dict)
 
     if args.distributed:
@@ -431,9 +403,7 @@ def main(args):
                 )
 
             if args.rank == 0:
-                print(
-                    f"Before FSDP parameter num: {sum(p.numel() for p in model.parameters())}"
-                )
+                print(f"Before FSDP parameter num: {sum(p.numel() for p in model.parameters())}")
                 print(f"Before FSDP {torch.cuda.memory_allocated()/1024**3:.3} GB")
 
             fsdp_kwargs = {}
@@ -443,8 +413,13 @@ def main(args):
             if args.fsdp_backward_prefetch:
                 fsdp_kwargs["backward_prefetch"] = BackwardPrefetch.BACKWARD_PRE
             if args.fsdp_hybrid:
+                assert "sharding_strategy" not in fsdp_kwargs
                 fsdp_kwargs["sharding_strategy"] = ShardingStrategy.HYBRID_SHARD
+            if args.fsdp_shard_grad_op:
+                assert "sharding_strategy" not in fsdp_kwargs
+                fsdp_kwargs["sharding_strategy"] = ShardingStrategy.SHARD_GRAD_OP
             if args.fsdp_hybrid_o2:
+                assert "sharding_strategy" not in fsdp_kwargs
                 fsdp_kwargs["sharding_strategy"] = ShardingStrategy._HYBRID_SHARD_ZERO2
             print("=> FSDP kwargs: ", fsdp_kwargs)
 
@@ -460,20 +435,14 @@ def main(args):
                 **fsdp_kwargs,
             )
 
-            print(
-                f"After FSDP parameter num: {sum(p.numel() for p in model.parameters())} on rank {args.rank}"
-            )
-            print(
-                f"After FSDP {torch.cuda.memory_allocated()/1024**3:.3} GB on rank {args.rank}"
-            )
+            print(f"After FSDP parameter num: {sum(p.numel() for p in model.parameters())} on rank {args.rank}")
+            print(f"After FSDP {torch.cuda.memory_allocated()/1024**3:.3} GB on rank {args.rank}")
         else:
             ddp_args = {}
             if args.ddp_static_graph:
                 # this doesn't exist in older PyTorch, arg only added if enabled
                 ddp_args["static_graph"] = True
-            model = torch.nn.parallel.DistributedDataParallel(
-                model, device_ids=[device], **ddp_args
-            )
+            model = torch.nn.parallel.DistributedDataParallel(model, device_ids=[device], **ddp_args)
 
     # create optimizer and scaler
     optimizer = None
@@ -521,9 +490,7 @@ def main(args):
     scheduler = None
     if "train" in data and optimizer is not None:
         if args.dataset_metadata is not None:
-            total_steps = (args.train_num_samples * args.epochs) // (
-                args.batch_size * args.world_size
-            )
+            total_steps = (args.train_num_samples * args.epochs) // (args.batch_size * args.world_size)
         else:
             total_steps = (data["train"].dataloader.num_batches) * args.epochs
 
@@ -592,19 +559,13 @@ def main(args):
             logging.info(f"Start epoch {epoch}")
 
         if args.dataset_metadata is not None:
-            assert (
-                not args.dataset_resampled
-            ), "dataset_metadata and dataset_resampled are mutually exclusive"
-            train_data_string, num_samples = get_string_for_epoch(
-                args.train_num_samples, epoch, args.dataset_metadata
-            )
+            assert not args.dataset_resampled, "dataset_metadata and dataset_resampled are mutually exclusive"
+            train_data_string, num_samples = get_string_for_epoch(args.train_num_samples, epoch, args.dataset_metadata)
             print(f"=> epoch {epoch}, training on {train_data_string}")
             if data["train"] is not None:
                 del data["train"]
             args.train_data = train_data_string
-            data["train"] = get_wds_dataset(
-                args, True, epoch=epoch, force_num_samples=num_samples
-            )
+            data["train"] = get_wds_dataset(args, True, epoch=epoch, force_num_samples=num_samples)
         if args.distributed:
             dist.barrier()
 
@@ -630,15 +591,11 @@ def main(args):
         completed_epoch = epoch + 1
         evaluation_loss = -1
         if "val" in data:
-            evaluation_loss = evaluate(model, data, completed_epoch, args, writer)[
-                "loss"
-            ]
+            evaluation_loss = evaluate(model, data, completed_epoch, args, writer)["loss"]
 
         # 613 - 610 at halfway
         # Saving checkpoints.
-        save_checkpoint(
-            args, model, optimizer, scaler, completed_epoch, evaluation_loss
-        )
+        save_checkpoint(args, model, optimizer, scaler, completed_epoch, evaluation_loss)
 
     if args.wandb and is_master(args):
         wandb.finish()
@@ -663,17 +620,13 @@ def copy_codebase(args):
 
     new_code_path = os.path.join(args.logs, args.name, "code")
     if os.path.exists(new_code_path):
-        print(
-            f"Error. Experiment already exists at {new_code_path}. Use --name to specify a new experiment."
-        )
+        print(f"Error. Experiment already exists at {new_code_path}. Use --name to specify a new experiment.")
         return -1
     print(f"Copying codebase to {new_code_path}")
     current_code_path = os.path.realpath(__file__)
     for _ in range(3):
         current_code_path = os.path.dirname(current_code_path)
-    copytree(
-        current_code_path, new_code_path, ignore=ignore_patterns("log", "logs", "wandb")
-    )
+    copytree(current_code_path, new_code_path, ignore=ignore_patterns("log", "logs", "wandb"))
     print("Done copying code.")
     return 1
 
