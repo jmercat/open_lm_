@@ -17,9 +17,7 @@ def remote_sync_s3(local_dir, remote_dir):
         stderr=subprocess.PIPE,
     )
     if result.returncode != 0:
-        logging.error(
-            f"Error: Failed to sync with S3 bucket {result.stderr.decode('utf-8')}"
-        )
+        logging.error(f"Error: Failed to sync with S3 bucket {result.stderr.decode('utf-8')}")
         return False
 
     logging.info(f"Successfully synced with S3 bucket")

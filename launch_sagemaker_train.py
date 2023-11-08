@@ -22,9 +22,7 @@ def run_command(command):
 
 def get_image(user, build_image=False, update_image=False, profile="poweruser"):
     os.environ["AWS_PROFILE"] = f"{profile}"
-    account = subprocess.getoutput(
-        f"aws --profile {profile} sts get-caller-identity --query Account --output text"
-    )
+    account = subprocess.getoutput(f"aws --profile {profile} sts get-caller-identity --query Account --output text")
     algorithm_name = f"{user}-{NAME}"
     region = "us-east-1"
     fullname = f"{account}.dkr.ecr.{region}.amazonaws.com/{algorithm_name}:latest"
@@ -63,16 +61,12 @@ def main():
     # Use first line of file docstring as description if it exists.
     parser = argparse.ArgumentParser()
     parser.add_argument("--build", action="store_true", help="Build image from scratch")
-    parser.add_argument(
-        "--update", action="store_true", help="Update code in image, don't re-build"
-    )
+    parser.add_argument("--update", action="store_true", help="Update code in image, don't re-build")
     parser.add_argument("--local", action="store_true")
     parser.add_argument("--user", required=True, help="User name")
     parser.add_argument("--cfg-path", required=True, help="Launch config")
     parser.add_argument("--profile", default="poweruser", help="AWS profile to use")
-    parser.add_argument(
-        "--instance-count", default=1, type=int, help="Number of instances to use"
-    )
+    parser.add_argument("--instance-count", default=1, type=int, help="Number of instances to use")
     args = parser.parse_args()
 
     setup_tmp_name = "./setup_renamed_for_sagemaker.py"
@@ -136,9 +130,7 @@ def main_after_setup_move(args):
 
     job_name = get_job_name(base_job_name, train_args)
 
-    output_root = (
-        f"s3://tri-ml-sandbox-16011-us-east-1-datasets/sagemaker/{args.user}/{NAME}/"
-    )
+    output_root = f"s3://tri-ml-sandbox-16011-us-east-1-datasets/sagemaker/{args.user}/{NAME}/"
     output_s3 = os.path.join(output_root, job_name)
 
     estimator = PyTorch(

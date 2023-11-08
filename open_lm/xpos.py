@@ -9,9 +9,7 @@ from einops import repeat, rearrange
 def fixed_pos_embedding(x):
     _, seq_len, dim = x.shape
     inv_freq = 1.0 / (10000 ** (torch.arange(0, dim) / dim))
-    sinusoid_inp = torch.einsum(
-        "i , j -> i j", torch.arange(0, seq_len, dtype=torch.float), inv_freq
-    ).to(x)
+    sinusoid_inp = torch.einsum("i , j -> i j", torch.arange(0, seq_len, dtype=torch.float), inv_freq).to(x)
     return torch.sin(sinusoid_inp), torch.cos(sinusoid_inp)
 
 
@@ -50,9 +48,7 @@ class XPOS(nn.Module):
         scale_dim = (torch.arange(0, head_dim, 2) + 0.4 * head_dim) / (1.4 * head_dim)
         scale_heads = torch.arange(1, num_heads + 1, 1) * (2 / num_heads)
         # Scale shape is (num_heads, 1, head_dim/2)
-        self.register_buffer(
-            "scale", scale_heads[:, None, None] * scale_dim[None, None, :]
-        )
+        self.register_buffer("scale", scale_heads[:, None, None] * scale_dim[None, None, :])
         print(f"head_dim: {head_dim}")
 
     def forward(self, x, offset=0, downscale=False):
@@ -61,9 +57,7 @@ class XPOS(nn.Module):
         min_pos = -(length + offset) // 2
         max_pos = length + offset + min_pos
         # scale shape becomes (num_heads, length, head_dim/2)
-        scale = self.scale ** torch.arange(min_pos, max_pos, 1).view(1, -1, 1).to(
-            self.scale
-        ).div(self.scale_base)
+        scale = self.scale ** torch.arange(min_pos, max_pos, 1).view(1, -1, 1).to(self.scale).div(self.scale_base)
         sin, cos = fixed_pos_embedding(scale)
 
         if scale.shape[0] > length:

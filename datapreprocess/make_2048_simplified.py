@@ -142,21 +142,13 @@ def process_files(
                                 print("shards / s", num_workers / time_for_shard)
                                 print(
                                     "tokens / s",
-                                    num_workers
-                                    * SHARD_SIZE
-                                    * CHUNK_SIZE
-                                    / time_for_shard,
+                                    num_workers * SHARD_SIZE * CHUNK_SIZE / time_for_shard,
                                 )
                                 print(
                                     "hours req for 1.2T tokens",
                                     timedelta(
                                         seconds=1_200_000_000_000
-                                        / (
-                                            num_workers
-                                            * SHARD_SIZE
-                                            * CHUNK_SIZE
-                                            / time_for_shard
-                                        )
+                                        / (num_workers * SHARD_SIZE * CHUNK_SIZE / time_for_shard)
                                     ),
                                 )
                                 print(
@@ -170,9 +162,7 @@ def process_files(
 def get_shard_writer(my_id, output_dir):
     output_directory = f"{output_dir}/{CHUNK_SIZE - 1}-v1/{my_id}"
     os.makedirs(output_directory, exist_ok=True)
-    return ShardWriter(
-        os.path.join(output_directory, "shard-%07d.tar"), maxcount=SHARD_SIZE
-    )
+    return ShardWriter(os.path.join(output_directory, "shard-%07d.tar"), maxcount=SHARD_SIZE)
 
 
 def tokenize_eleutherai(string, tokenizer):
@@ -180,9 +170,7 @@ def tokenize_eleutherai(string, tokenizer):
 
 
 def maybe_shard_input_files(input_files, num_workers, output_dir, data_field="text"):
-    print(
-        "All the data is in a single file. Might split it into multiple files for faster tokenization."
-    )
+    print("All the data is in a single file. Might split it into multiple files for faster tokenization.")
     num_tokens = 0
     num_items = 0
     with get_item_reader(input_files[0]) as item_reader:
@@ -257,9 +245,7 @@ def main(
     input_files = [x for y in input_files for x in y]
 
     if len(input_files) == 1:
-        input_files, num_workers = maybe_shard_input_files(
-            input_files, num_workers, output_dir
-        )
+        input_files, num_workers = maybe_shard_input_files(input_files, num_workers, output_dir)
 
     # Shuffle the input files
     random.shuffle(input_files)
@@ -320,9 +306,7 @@ def main(
 
         for job in as_completed(jobs):
             my_id, file_list = job.result()
-            print(
-                f"Worker {my_id} finished processing {len(file_list)} with {tokens_per_workers[my_id]}."
-            )
+            print(f"Worker {my_id} finished processing {len(file_list)} with {tokens_per_workers[my_id]}.")
         print("All workers finished processing files.")
         executor.shutdown(wait=True)
 
