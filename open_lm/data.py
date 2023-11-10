@@ -415,7 +415,8 @@ def get_wds_dataset(
             pipeline.extend(
                 [
                     wds.map_dict(
-                        json=partial(preprocess_json, vocab_size=args.vocab_size)
+                        json=partial(preprocess_json, vocab_size=args.vocab_size),
+                        handler=log_and_continue,
                     ),
                     wds.to_tuple("json"),
                     wds.map_tuple(partial(pad_seqlen, args.seq_len)),
@@ -427,7 +428,8 @@ def get_wds_dataset(
             pipeline.extend(
                 [
                     wds.map_dict(
-                        txt=partial(preprocess_txt, vocab_size=args.vocab_size)
+                        txt=partial(preprocess_txt, vocab_size=args.vocab_size),
+                        handler=log_and_continue,
                     ),
                     wds.to_tuple("txt"),
                     wds.map_tuple(partial(pad_seqlen, args.seq_len)),
