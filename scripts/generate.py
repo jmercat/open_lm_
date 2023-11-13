@@ -1,7 +1,6 @@
 """Script to generate text from a trained model using HuggingFace wrappers."""
 
 import argparse
-import json
 import builtins as __builtin__
 
 import torch
@@ -11,7 +10,7 @@ from open_lm.utils.transformers.hf_model import OpenLMforCausalLM
 from open_lm.utils.transformers.hf_config import OpenLMConfig
 from open_lm.utils.llm_foundry_wrapper import SimpleComposerOpenLMCausalLM
 from open_lm.params import add_model_args, create_params
-from transformers import GPTNeoXTokenizerFast, GenerationConfig
+from transformers import GPTNeoXTokenizerFast
 import timeit
 import wikipedia
 

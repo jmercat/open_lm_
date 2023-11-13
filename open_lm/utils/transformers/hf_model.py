@@ -22,6 +22,16 @@ class OpenLMforCausalLM(OpenLMModel):
 
     def __init__(self, config):
         super().__init__(config)
+        self.is_recurrent = config.get("attention_type", "xformers") in [
+            "wrapped_linear",
+            "wrapped_fast_linear",
+        ]
+        # Uncomment this if you want to force the wrapped attention if possible (this should make it faster)
+        # self.is_recurrent = config.get("attention_type", "xformers") in ["retentive", "linear", "wrapped_linear", "wrapped_retentive"]
+        # if self.is_recurrent and "retentive" in config.attention_type:
+        #     config.attention_type = "wrapped_retentive"
+        # elif self.is_recurrent and "linear" in config.attention_type:
+        #     config.attention_type = "wrapped_linear"
         self.model = Transformer(config)
         self.lm_head = None
         # Initialize weights and apply final processing
