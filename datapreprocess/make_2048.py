@@ -52,10 +52,18 @@ def upload_to_s3_and_remove(fname):
 
 @contextmanager
 def get_item_reader(file_name):
-    """Creates iterator for reading .jsonl files or Zstd compressed .jsonl files"""
+    """Creates iterator for reading .jsonl files, .parquet files, or Zstd compressed .jsonl files"""
+
     if file_name.endswith(".jsonl"):
         with jsonlines.open(file_name) as reader:
             yield reader
+    elif file_name.endswith(".parquet"):
+        try:
+            import pyarrow.parquet as pq
+        except ImportError:
+            raise ImportError("Please install pyarrow to read parquet files")
+        pf = pq.read_table(file_name)
+        yield pf.to_pylist()
     else:
         dctx = zstd.ZstdDecompressor()
         with open(file_name, "rb") as compressed_file:
@@ -81,7 +89,7 @@ def pop_random(els):
 # These get called in a threaded way
 
 
-def process_files(file_list, buffer, enc, buffer_lock):
+def process_files(file_list, buffer, enc, buffer_lock, data_field):
     remaining_tokens = []
     queue = []
 
@@ -95,7 +103,7 @@ def process_files(file_list, buffer, enc, buffer_lock):
 
         with get_item_reader(file_name) as item_reader:
             for item in item_reader:
-                string = item["text"]
+                string = item[data_field]
                 try:
                     tokens = remaining_tokens + enc(string) + [EOT_TOKEN]
                     remaining_tokens = []
@@ -122,6 +130,50 @@ def process_files(file_list, buffer, enc, buffer_lock):
                                 dump_queue_to_buffer()
                             with buffer_lock:
                                 buffer.append(chunk)
+
+
+def process_custom_files(file_list, buffer, enc, buffer_lock, data_field):
+    remaining_tokens = []
+    queue = []
+
+    def dump_queue_to_buffer():
+        with buffer_lock:
+            while queue:
+                buffer.append(queue.pop(0))
+
+    for file_name in file_list:
+        print("Processing", file_name)
+
+        with get_item_reader(file_name) as item_reader:
+            for list_item in item_reader:
+                for item in list_item:
+                    string = item[data_field]
+                    try:
+                        tokens = remaining_tokens + enc(string) + [EOT_TOKEN]
+                        remaining_tokens = []
+                    except:
+                        print("Failed to encode string.")
+                        continue
+
+                    for i in range(0, len(tokens), CHUNK_SIZE):
+                        chunk = tokens[i : i + CHUNK_SIZE]
+                        if len(chunk) < CHUNK_SIZE:
+                            remaining_tokens = chunk
+                        else:
+                            if len(buffer) > BUFFER_MAX:
+                                time.sleep(1)
+                                continue
+
+                            if buffer_lock.locked():
+                                if len(queue) < QUEUE_MAX:
+                                    queue.append(chunk)
+                                else:
+                                    time.sleep(1)
+                            else:
+                                if queue:
+                                    dump_queue_to_buffer()
+                                with buffer_lock:
+                                    buffer.append(chunk)
 
 
 def consumer(my_id, output_dir, threads, buffer, buffer_lock, num_consumers, upload_to_s3=False):
@@ -187,7 +239,14 @@ def main(
     num_workers=32,
     num_consumers=8,
     upload_to_s3=False,
+    custom_files=False,
+    data_field="text",
 ):
+    if custom_files:
+        process_fct = process_custom_files
+    else:
+        process_fct = process_files
+
     os.makedirs(f"{output_dir}/tars-{CHUNK_SIZE - 1}-v1", exist_ok=True)
 
     input_files = [glob.glob(input_file) for input_file in input_files]
@@ -210,8 +269,8 @@ def main(
         start = i * files_per_worker
         end = (i + 1) * files_per_worker if i < num_workers - 1 else len(input_files)
         t = threading.Thread(
-            target=process_files,
-            args=(input_files[start:end], buffer, tokenize, buffer_lock),
+            target=process_fct,
+            args=(input_files[start:end], buffer, tokenize, buffer_lock, data_field),
         )
         t.start()
         threads.append(t)
@@ -242,6 +301,8 @@ if __name__ == "__main__":
     parser.add_argument("--num-workers", type=int, default=32)
     parser.add_argument("--num-consumers", type=int, default=8)
     parser.add_argument("--upload-to-s3", action="store_true")
+    parser.add_argument("--custom-files", action="store_true")
+    parser.add_argument("--data-field", type=str, default="text")
 
     args = parser.parse_args()
 
@@ -252,4 +313,6 @@ if __name__ == "__main__":
         args.num_workers,
         args.num_consumers,
         args.upload_to_s3,
+        args.custom_files,
+        args.data_field,
     )

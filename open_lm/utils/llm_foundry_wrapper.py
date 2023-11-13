@@ -3,7 +3,7 @@
 
 """Implements a Hugging Causal LM wrapped inside a :class:`.ComposerModel`."""
 
-from typing import Mapping, Union
+from typing import Union
 
 from composer.metrics.nlp import (
     InContextLearningLMAccuracy,
@@ -19,7 +19,7 @@ from transformers import PreTrainedTokenizer, PreTrainedTokenizerFast
 from llmfoundry.models.hf.model_wrapper import HuggingFaceModelWithZLoss
 
 
-__all__ = ["ComposerOpenLMCausalLM", "SimpleComposerOpenLMCausalLM"]
+__all__ = ["SimpleComposerOpenLMCausalLM"]
 
 Tokenizer = Union[PreTrainedTokenizer, PreTrainedTokenizerFast]
 

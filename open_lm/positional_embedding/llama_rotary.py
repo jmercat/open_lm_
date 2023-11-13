@@ -118,8 +118,8 @@ class LLaMARotaryEmbedding(torch.nn.Module):
         self.freqs_cis = precompute_freqs_cis(
             # Note that self.params.max_seq_len is multiplied by 2 because the token limit for the Llama 2 generation of models is 4096.
             # Adding this multiplier instead of using 4096 directly allows for dynamism of token lengths while training or fine-tuning.
-            head_dim,
-            seq_len * 2,
+            int(head_dim),
+            int(seq_len * 2),
         )
 
     def forward(self, q: torch.Tensor, k: torch.Tensor, offset: int = 0) -> Tuple[torch.Tensor, torch.Tensor]:

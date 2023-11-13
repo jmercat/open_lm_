@@ -1,0 +1,7 @@
+checkpoints
+data
+results
+preproc_data
+logs
+wandb
+*.pt

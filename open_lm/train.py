@@ -1,15 +1,9 @@
-import ast
-import json
 import logging
 import math
-import os
 import time
 from contextlib import nullcontext
 
-import numpy as np
 import torch
-import torch.nn.functional as F
-from torch.nn.parallel.distributed import DistributedDataParallel
 from torch.distributed.fsdp import FullyShardedDataParallel as FSDP
 
 try:
@@ -109,8 +103,12 @@ def train_one_epoch(model, data, loss, epoch, optimizer, scaler, scheduler, args
     autocast = get_autocast(args.precision)
 
     model.train()
+    if args.precision == "fp16":
+        model = model.half()
 
-    data["train"].set_epoch(epoch)  # set epoch in process safe manner via sampler or shared_epoch
+    data["train"].set_epoch(
+        epoch
+    )  # set epoch in process safe manner via sampler or shared_epoch
     dataloader = data["train"].dataloader
     num_batches_per_epoch = dataloader.num_batches
     sample_digits = math.ceil(math.log(dataloader.num_samples + 1, 10))
@@ -123,6 +121,7 @@ def train_one_epoch(model, data, loss, epoch, optimizer, scaler, scheduler, args
     logit_m = AverageMeter()
 
     end = time.time()
+    current_lr = args.lr
 
     for i, batch in enumerate(dataloader):
         try:
@@ -153,7 +152,9 @@ def train_one_epoch(model, data, loss, epoch, optimizer, scaler, scheduler, args
         else:
             # split up batch into accum_freq chunks -- if you have --batch-size 8 and --accum-freq 4
             # then you only process 2 items at a time. batch-size must be divisible by accume-freq.
-            assert args.batch_size % args.accum_freq == 0, "Batch size must be divisible by accum_freq"
+            assert (
+                args.batch_size % args.accum_freq == 0
+            ), "Batch size must be divisible by accum_freq"
             per_batch = args.batch_size // args.accum_freq
 
             inputs, targets = sample_chunk(texts, args)
@@ -175,7 +176,9 @@ def train_one_epoch(model, data, loss, epoch, optimizer, scaler, scheduler, args
                             logit_m.update(torch.mean(out).item())
 
                         local_loss = (
-                            loss(out.reshape(-1, args.vocab_size), targets_ii.reshape(-1))
+                            loss(
+                                out.reshape(-1, args.vocab_size), targets_ii.reshape(-1)
+                            )
                             * inputs_ii.shape[0]
                             / inputs.shape[0]
                         )
@@ -188,7 +191,9 @@ def train_one_epoch(model, data, loss, epoch, optimizer, scaler, scheduler, args
         if scaler is not None:
             if args.grad_clip_norm is not None:
                 scaler.unscale_(optimizer)
-                torch.nn.utils.clip_grad_norm_(model.parameters(), args.grad_clip_norm, norm_type=2.0)
+                torch.nn.utils.clip_grad_norm_(
+                    model.parameters(), args.grad_clip_norm, norm_type=2.0
+                )
             scaler.step(optimizer)
             scaler.update()
         else:
@@ -196,13 +201,17 @@ def train_one_epoch(model, data, loss, epoch, optimizer, scaler, scheduler, args
                 if isinstance(model, FSDP):
                     model.clip_grad_norm_(args.grad_clip_norm, norm_type=2.0)
                 else:
-                    torch.nn.utils.clip_grad_norm_(model.parameters(), args.grad_clip_norm, norm_type=2.0)
+                    torch.nn.utils.clip_grad_norm_(
+                        model.parameters(), args.grad_clip_norm, norm_type=2.0
+                    )
             optimizer.step()
 
         batch_time_m.update(time.time() - end)
         end = time.time()
         batch_count = i + 1
-        if is_master(args) and (i % args.log_every_n_steps == 0 or batch_count == num_batches_per_epoch):
+        if is_master(args) and (
+            i % args.log_every_n_steps == 0 or batch_count == num_batches_per_epoch
+        ):
             batch_size = len(inputs)
             num_samples = batch_count * batch_size * args.world_size
             samples_per_epoch = dataloader.num_samples
@@ -219,7 +228,7 @@ def train_one_epoch(model, data, loss, epoch, optimizer, scaler, scheduler, args
                 f"Loss: {losses_m.avg:.3f} "
                 f"Data (t): {data_time_m.avg:.3f} "
                 f"Batch (t): {batch_time_m.avg:.3f}, {samples_per_second:#g}/s, {samples_per_second_per_gpu:#g}/s/gpu "
-                f"LR: {optimizer.param_groups[0]['lr']:5f} "
+                f"LR: {current_lr:5f} "
             )
 
             # Save train loss / etc. Using non avg meter values as loggers have their own smoothing
@@ -229,7 +238,7 @@ def train_one_epoch(model, data, loss, epoch, optimizer, scaler, scheduler, args
                 "batch_time": batch_time_m.val,
                 "samples_per_second": samples_per_second,
                 "samples_per_second_per_gpu": samples_per_second_per_gpu,
-                "lr": optimizer.param_groups[0]["lr"],
+                "lr": current_lr,
                 "tokens": (step + 1) * args.batch_size * args.seq_len * args.world_size,
             }
 
@@ -271,7 +280,9 @@ def evaluate(model, data, start_epoch, args, writer):
 
     model.eval()
 
-    data["val"].set_epoch(start_epoch)  # set epoch in process safe manner via sampler or shared_epoch
+    data["val"].set_epoch(
+        start_epoch
+    )  # set epoch in process safe manner via sampler or shared_epoch
     dataloader = data["val"].dataloader
 
     losses_m = AverageMeter()

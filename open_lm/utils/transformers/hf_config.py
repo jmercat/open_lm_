@@ -3,7 +3,7 @@ from typing import List
 
 from transformers import PretrainedConfig
 
-from open_lm.model import Params
+from open_lm.params import Params
 
 
 class OpenLMConfig(PretrainedConfig):
@@ -15,3 +15,6 @@ class OpenLMConfig(PretrainedConfig):
         self.tie_word_embeddings = params.weight_tying
         for field in fields(Params):
             setattr(self, field.name, getattr(params, field.name))
+
+    def get(self, key, default=None):
+        return getattr(self, key, default)

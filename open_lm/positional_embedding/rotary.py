@@ -73,7 +73,7 @@ class RotaryEmbedding(torch.nn.Module):
             self._cos_cached = emb.cos()[None, :, None, :].to(dtype)
             self._sin_cached = emb.sin()[None, :, None, :].to(dtype)
 
-        return self._cos_cached, self._sin_cached
+        return cos, sin
 
     def forward(self, q: torch.Tensor, k: torch.Tensor, offset: int = 0) -> Tuple[torch.Tensor, torch.Tensor]:
         self._cos_cached, self._sin_cached = self._update_cos_sin_tables(

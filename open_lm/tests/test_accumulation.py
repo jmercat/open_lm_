@@ -33,7 +33,11 @@ class DummyDataset(Dataset):
 
     def __getitem__(self, idx):
         generator = torch.Generator().manual_seed(idx)
-        return ((torch.rand(self.seq_len + 1, generator=generator) * self.vocab_size).long(),)
+        return (
+            (
+                torch.rand(self.seq_len + 1, generator=generator) * self.vocab_size
+            ).long(),
+        )
 
 
 # Unit test
@@ -41,7 +45,7 @@ class TestGradientAccumulation(unittest.TestCase):
     def test_accumulation(self):
         args = {
             "device": "cpu",
-            "precision": "fp16",
+            "precision": "fp32",
             "accum_freq": 1,
             "seq_len": 9,
             "vocab_size": 10,
@@ -54,6 +58,7 @@ class TestGradientAccumulation(unittest.TestCase):
             "world_size": 1,
             "wandb": False,
             "log_every_n_steps": 1,
+            "lr": 0.001,
             "target_mask_left": None,
             "target_mask_individual": None,
         }

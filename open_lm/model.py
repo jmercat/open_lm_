@@ -1,79 +1,17 @@
 import math
-import json
-import re
-from copy import deepcopy
-from pathlib import Path
-from dataclasses import dataclass
 
 import torch
+import xformers.ops as xops
+from huggingface_hub import PyTorchModelHubMixin
 from torch import nn
 from torch.utils.checkpoint import checkpoint
 
-import xformers.ops as xops
-
-from huggingface_hub import PyTorchModelHubMixin
-
+from open_lm.params import Params, create_params
 from open_lm.norms import get_norm_class
 from open_lm.positional_embedding.head_rotary import HeadRotaryWithCast
 from open_lm.positional_embedding.rotary import RotaryWithCast
 from open_lm.positional_embedding.llama_rotary import LLaMARotaryWithCast
 from flash_attn import flash_attn_func
-
-# from openclip
-_MODEL_CONFIG_PATHS = [Path(__file__).parent / f"model_configs/"]
-_MODEL_CONFIGS = {}  # directory (model_name: config) of model architecture configs
-
-
-def _natural_key(string_):
-    return [int(s) if s.isdigit() else s for s in re.split(r"(\d+)", string_.lower())]
-
-
-def _rescan_model_configs(model_config_paths=None):
-    global _MODEL_CONFIGS
-
-    config_iter = None
-    if model_config_paths is not None:
-        config_iter = [
-            Path(model_config_paths),
-        ]
-    else:
-        config_iter = _MODEL_CONFIG_PATHS
-
-    config_ext = (".json",)
-    config_files = []
-    for config_path in config_iter:
-        if config_path.is_file() and config_path.suffix in config_ext:
-            config_files.append(Path(config_path))
-        elif config_path.is_dir():
-            for ext in config_ext:
-                config_files.extend(config_path.glob(f"*{ext}"))
-
-    for cf in config_files:
-        with open(cf, "r") as f:
-            model_cfg = json.load(f)
-            _MODEL_CONFIGS[cf.stem] = model_cfg
-
-    _MODEL_CONFIGS = {k: v for k, v in sorted(_MODEL_CONFIGS.items(), key=lambda x: _natural_key(x[0]))}
-
-
-_rescan_model_configs()  # initial populate of model config registry
-
-
-# args and default params follow llama (except with LayerNorm instead of RmsNorm)
-@dataclass
-class Params:
-    dim: int = 512
-    n_layers: int = 8
-    n_heads: int = 8
-    vocab_size: int = -1
-    norm_eps: float = 1e-5
-    seq_len: int = 2048
-    post_embed_norm: bool = False
-    weight_tying: bool = False
-    norm_type: nn.Module = nn.LayerNorm
-    apply_qk_norm: bool = False
-    positional_embedding_type: str = "rotary"
-    ffn_type: str = "swiglu"
 
 
 def xformers_attn(queries, keys, values, causal):
@@ -94,7 +32,6 @@ def get_pos_embed(args: Params):
         return HeadRotaryWithCast(head_dim, args.seq_len)
     else:
         raise RuntimeError(f"Unknown positional embedding type {args.positional_embedding_type}")
-
 
 
 class CustomAttn(nn.Module):
@@ -297,37 +234,5 @@ class Transformer(nn.Module, PyTorchModelHubMixin):
         return self.output
 
 
-def create_params(args):
-    cfg = None
-
-    if args.model.endswith(".json"):
-        _rescan_model_configs(model_config_paths=args.model)
-        args.model = Path(args.model).stem
-
-    if args.model in _MODEL_CONFIGS:
-        cfg = deepcopy(_MODEL_CONFIGS[args.model])
-    else:
-        raise ValueError("Pass a pre-defined open_lm model name or a json config")
-
-    # Note: here all the parameters should come from the config file
-    # but for retro-compatibility, we add new model parameters to the args (with a default value that matches the old version)
-    # These args are managed separately by the argparser
-    # If a parameter is in the model config, regardless of the args, we use the config parameters
-    # If a parameter is not in the model config, we use the args parameter
-    return Params(
-        dim=cfg["hidden_dim"],
-        n_layers=cfg["n_layers"],
-        n_heads=cfg["n_heads"],
-        seq_len=cfg["seq_len"],
-        vocab_size=cfg["vocab_size"],
-        post_embed_norm=cfg["post_embed_norm"],
-        weight_tying=cfg["weight_tying"],
-        norm_type=get_norm_class(cfg.get("model_norm", args.model_norm)),
-        apply_qk_norm=cfg.get("qk_norm", args.qk_norm),
-        positional_embedding_type=cfg.get("positional_embedding_type", args.positional_embedding_type),
-        ffn_type=cfg.get("ffn_type", args.ffn_type),
-    )
-
-
-def create_model(args):
-    return Transformer(create_params(args))
+def create_model(args, update_args=False):
+    return Transformer(create_params(args, update_args=update_args))

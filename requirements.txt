@@ -1,4 +1,3 @@
-torch
 xformers
 tiktoken
 wandb
@@ -17,3 +16,5 @@ apache_beam
 datasets
 huggingface_hub
 pre-commit
+pytest
+wikipedia

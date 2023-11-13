@@ -11,8 +11,7 @@ from llmfoundry.utils.builders import build_icl_evaluators, build_logger
 from omegaconf import OmegaConf as om
 from transformers import GPTNeoXTokenizerFast, LlamaTokenizerFast
 
-from open_lm.model import create_params
-from open_lm.params import add_model_args
+from open_lm.params import add_model_args, create_params
 from open_lm.utils.llm_foundry_wrapper import SimpleComposerOpenLMCausalLM
 from open_lm.utils.transformers.hf_config import OpenLMConfig
 from open_lm.utils.transformers.hf_model import OpenLMforCausalLM
@@ -76,10 +75,14 @@ def evaluate(model, tokenizer, cfg):
 
     print(f"Ran eval in: {b-a} seconds")
 
+    mean = 0.0
     for key in logger_keys:
         if key in in_memory_logger.data:
             result = in_memory_logger.data[key][0][1].item()
             print(f"{key}: {result}")
+            mean += result
+    mean /= len(logger_keys)
+    print(f"Mean: {mean}")
 
 
 def main():
@@ -91,7 +94,7 @@ def main():
     python eval_openlm_ckpt.py --checkpoint ../checkpoints/llama2_7b.pt --model llama2_7b.json --eval-yaml in_memory_hf_eval.yaml --tokenizer <path_to_tokenizer>
     multi-gpu example:
     cd eval
-    torchrun --nproc_per_node 3 python eval_openlm_ckpt.py --checkpoint ../checkpoints/llama2_7b.pt --model llama2_7b.json --eval-yaml in_memory_hf_eval.yaml --tokenizer <path_to_tokenizer>
+    torchrun --nproc_per_node 3 eval_openlm_ckpt.py --checkpoint ../checkpoints/llama2_7b.pt --model llama2_7b.json --eval-yaml in_memory_hf_eval.yaml --tokenizer <path_to_tokenizer>
     """
     parser = argparse.ArgumentParser()
     parser.add_argument("--checkpoint")
@@ -101,6 +104,11 @@ def main():
     add_model_args(parser)
     args = parser.parse_args()
 
+    if "gpt-neox-20b" in args.tokenizer:
+        tokenizer = GPTNeoXTokenizerFast.from_pretrained("EleutherAI/gpt-neox-20b")
+    elif "llama" in args.tokenizer:
+        tokenizer = LlamaTokenizerFast.from_pretrained(args.tokenizer)
+
     with open(args.eval_yaml) as f:
         eval_cfg = om.load(f)
 
@@ -109,13 +117,14 @@ def main():
 
     print("Loading model into the right classes")
     open_lm = OpenLMforCausalLM(OpenLMConfig(create_params(args)))
-    if "gpt-neox-20b" in args.tokenizer:
-        tokenizer = GPTNeoXTokenizerFast.from_pretrained("EleutherAI/gpt-neox-20b")
-    elif "llama" in args.tokenizer:
-        tokenizer = LlamaTokenizerFast.from_pretrained(args.tokenizer)
 
     state_dict = checkpoint["state_dict"]
     state_dict = {x.replace("module.", ""): y for x, y in state_dict.items()}
+    # Remove attention bias if it exists.
+    # It is just a trick to make the model causal and not actually a learned parameter
+    for k in list(state_dict.keys()):
+        if k.endswith("attention.bias"):
+            del state_dict[k]
     open_lm.model.load_state_dict(state_dict)
     open_lm.model.eval()
 

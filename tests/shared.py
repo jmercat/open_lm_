@@ -63,6 +63,7 @@ class MockTrainArgs:
         self.target_mask_left = None
         self.target_mask_individual = None
         self.ignore_parse_errors = False
+        self.attention_type = "xformers"
 
 
 class MockDataArgs(object):
