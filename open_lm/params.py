@@ -226,9 +226,7 @@ def parse_args(args):
     parser.add_argument("--beta2", type=float, default=None, help="Adam beta 2.")
     parser.add_argument("--eps", type=float, default=None, help="Adam epsilon.")
     parser.add_argument("--wd", type=float, default=0.2, help="Weight decay.")
-    parser.add_argument(
-        "--warmup", type=int, default=10000, help="Number of steps to warmup for."
-    )
+    parser.add_argument("--warmup", type=int, default=10000, help="Number of steps to warmup for.")
     parser.add_argument(
         "--fused-xent",
         type=parse_bool,
@@ -287,9 +285,7 @@ def parse_args(args):
         default=0.0,
         help="Force the LR to stop decaying at this value.",
     )
-    parser.add_argument(
-        "--save-frequency", type=int, default=1, help="How often to save checkpoints."
-    )
+    parser.add_argument("--save-frequency", type=int, default=1, help="How often to save checkpoints.")
     parser.add_argument(
         "--save-most-recent",
         type=parse_bool,
@@ -327,6 +323,13 @@ def parse_args(args):
         type=str,
         default="open_lm_1b",
         help="Name of the model_config to use. Can also pass a custom json config.",
+    )
+    parser.add_argument(
+        "--only-train-keywords",
+        type=str,
+        nargs="+",
+        default=None,
+        help="Only train the layers containing the specified keywords.",
     )
     parser.add_argument(
         "--pretrained",
@@ -375,9 +378,7 @@ def parse_args(args):
         type=str,
         help="url used to set up distributed training",
     )
-    parser.add_argument(
-        "--dist-backend", default="nccl", type=str, help="distributed backend"
-    )
+    parser.add_argument("--dist-backend", default="nccl", type=str, help="distributed backend")
     parser.add_argument(
         "--fsdp",
         default=False,
@@ -454,9 +455,7 @@ def parse_args(args):
         type=str,
         help="Options are ['wandb', 'tensorboard', 'wandb,tensorboard']",
     )
-    parser.add_argument(
-        "--wandb-notes", default="", type=str, help="Notes if logging with wandb"
-    )
+    parser.add_argument("--wandb-notes", default="", type=str, help="Notes if logging with wandb")
     parser.add_argument(
         "--wandb-project-name",
         type=str,
@@ -475,18 +474,14 @@ def parse_args(args):
         type=str,
         nargs="+",
         default=None,
-        help=(
-            "Apply model average on these checkpoints with the specified coefficients by --average-coefficients."
-        ),
+        help=("Apply model average on these checkpoints with the specified coefficients by --average-coefficients."),
     )
     parser.add_argument(
         "--average-coefficients",
         type=float,
         nargs="+",
         default=None,
-        help=(
-            "Average the model weights with the specified coefficients, model weights specified by --average."
-        ),
+        help=("Average the model weights with the specified coefficients, model weights specified by --average."),
     )
     parser.add_argument(
         "--copy-codebase",
@@ -510,9 +505,7 @@ def parse_args(args):
         help="Don't set device index from local rank (when CUDA_VISIBLE_DEVICES restricted to one per proc).",
     )
     parser.add_argument("--seed", type=int, default=0, help="Default random seed.")
-    parser.add_argument(
-        "--grad-clip-norm", type=float, default=None, help="Gradient clip."
-    )
+    parser.add_argument("--grad-clip-norm", type=float, default=None, help="Gradient clip.")
     parser.add_argument(
         "--log-every-n-steps",
         type=int,
@@ -557,8 +550,7 @@ def parse_args(args):
     parser.add_argument(
         "--use-bnb-linear",
         default=None,
-        help="Replace the network linear layers from the bitsandbytes library. "
-        "Allows int8 training/inference, etc.",
+        help="Replace the network linear layers from the bitsandbytes library. " "Allows int8 training/inference, etc.",
     )
     parser.add_argument(
         "--target-mask-left",
@@ -617,9 +609,7 @@ def parse_args(args):
         ]
         print(f"Using {args.train_data=}")
     if args.train_data_mix_weights is not None:
-        args.train_data_mix_weights = [
-            float(x) for x in args.train_data_mix_weights.split("::")
-        ]
+        args.train_data_mix_weights = [float(x) for x in args.train_data_mix_weights.split("::")]
         print(f"Using {args.train_data_mix_weights=}")
 
     return args
@@ -654,10 +644,7 @@ def _rescan_model_configs(model_config_paths=None):
             model_cfg = json.load(f)
             _MODEL_CONFIGS[cf.stem] = model_cfg
 
-    _MODEL_CONFIGS = {
-        k: v
-        for k, v in sorted(_MODEL_CONFIGS.items(), key=lambda x: _natural_key(x[0]))
-    }
+    _MODEL_CONFIGS = {k: v for k, v in sorted(_MODEL_CONFIGS.items(), key=lambda x: _natural_key(x[0]))}
 
 
 def create_params(args, update_args=False):
@@ -677,9 +664,7 @@ def create_params(args, update_args=False):
         args.qk_norm = cfg.get("qk_norm", args.qk_norm)
         args.ffn_type = cfg.get("ffn_type", args.ffn_type)
         args.attention_type = cfg.get("attention_type", args.attention_type)
-        args.positional_embedding_type = cfg.get(
-            "positional_embedding_type", args.positional_embedding_type
-        )
+        args.positional_embedding_type = cfg.get("positional_embedding_type", args.positional_embedding_type)
     return Params(
         dim=cfg["hidden_dim"],
         n_layers=cfg["n_layers"],

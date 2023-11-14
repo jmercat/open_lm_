@@ -40,9 +40,7 @@ def retrieve_dataset_once(epoch, weights, seed, disable_buffer, min_shards_neede
     args.vocab_size = _MODEL_CONFIGS[args.model]["vocab_size"]
     args.seq_len = _MODEL_CONFIGS[args.model]["seq_len"]
     args.world_size = 1
-    data = get_wds_dataset(
-        args, is_train=True, epoch=epoch, force_num_samples=num_samples_per_source
-    )
+    data = get_wds_dataset(args, is_train=True, epoch=epoch, force_num_samples=num_samples_per_source)
     dl = data.dataloader
     iterator = iter(dl)
     item = next(iterator)
@@ -107,9 +105,7 @@ def test_deterministic_resampled(epoch, weights, seed):
 @pytest.mark.parametrize("weights", [[0.5, 0.5], [0.6, 0.4]])
 @pytest.mark.parametrize("min_shards_needed", [2, 4])
 def test_min_shards(epoch, weights, min_shards_needed):
-    shard_strings, _, _ = get_string_for_epoch(
-        NUM_SAMPLES, epoch, INPUT_PATHS, weights, min_shards_needed
-    )
+    shard_strings, _, _ = get_string_for_epoch(NUM_SAMPLES, epoch, INPUT_PATHS, weights, min_shards_needed)
     for item in shard_strings:
         num_shards = len(item.split(","))
         assert num_shards >= min_shards_needed

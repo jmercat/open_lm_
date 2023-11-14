@@ -2,14 +2,19 @@ import subprocess
 import time
 import pytest
 
+
 @pytest.mark.slow
 def test_generate_with_kv_cache_is_faster():
     input_text = "The quick brown fox jumps over the lazy dog."
     to_run = [
-        "python", "scripts/generate.py", 
-        "--input-text", input_text, 
-        "--model", "open_lm_11m", 
-        "--max-gen-len", "1024"
+        "python",
+        "scripts/generate.py",
+        "--input-text",
+        input_text,
+        "--model",
+        "open_lm_11m",
+        "--max-gen-len",
+        "1024",
     ]
 
     start_time = time.time()

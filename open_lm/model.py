@@ -7,104 +7,8 @@ from torch import nn
 from torch.utils.checkpoint import checkpoint
 
 from open_lm.params import Params, create_params
-from open_lm.norms import get_norm_class
-from open_lm.positional_embedding.head_rotary import HeadRotaryWithCast
-from open_lm.positional_embedding.rotary import RotaryWithCast
-from open_lm.positional_embedding.llama_rotary import LLaMARotaryWithCast
-from flash_attn import flash_attn_func
-
-
-def xformers_attn(queries, keys, values, causal):
-    # xformers assumes q, k, v are [batch, seq_len, heads, embed_dim]
-    mask = None
-    if causal:
-        mask = xops.LowerTriangularMask()
-    return xops.memory_efficient_attention(queries, keys, values, attn_bias=mask)
-
-
-def get_pos_embed(args: Params):
-    head_dim = args.dim // args.n_heads
-    if args.positional_embedding_type == "rotary":
-        return RotaryWithCast(head_dim, args.seq_len)
-    elif args.positional_embedding_type == "llama_rotary":
-        return LLaMARotaryWithCast(head_dim, args.n_heads, args.seq_len)
-    elif args.positional_embedding_type == "head_rotary":
-        return HeadRotaryWithCast(head_dim, args.seq_len)
-    else:
-        raise RuntimeError(f"Unknown positional embedding type {args.positional_embedding_type}")
-
-
-class CustomAttn(nn.Module):
-    def __init__(self, layer_id, args: Params):
-        super().__init__()
-        self.n_heads = args.n_heads
-        self.head_dim = args.dim // args.n_heads
-        self.in_proj = nn.Linear(args.dim, 3 * args.n_heads * self.head_dim, bias=False)
-        self.out_proj = nn.Linear(args.n_heads * self.head_dim, args.dim, bias=False)
-        self.pos_embed = get_pos_embed(args)
-        self.attn_fn = xformers_attn if args.get("attention_type", "xformers") == "xformers" else flash_attn_func
-        self.pos_embed = get_pos_embed(args)
-        self.apply_qk_norm = args.apply_qk_norm
-
-        # initialize weights by trunc_normal(1/sqrt(fan_in))
-        std = 1.0 / math.sqrt(args.dim)
-        torch.nn.init.trunc_normal_(self.in_proj.weight, std=std, a=-3 * std, b=3 * std)
-        # scale init by depth as in https://arxiv.org/abs/1908.11365 -- worked slightly better.
-        std = std / math.sqrt(2 * (layer_id + 1))
-        torch.nn.init.trunc_normal_(self.out_proj.weight, std=std, a=-3 * std, b=3 * std)
-
-        # initialize norm layers for queries and keys if needed
-        self.q_norm = (
-            args.norm_type(
-                args.n_heads * self.head_dim,
-                eps=args.norm_eps,
-            )
-            if self.apply_qk_norm
-            else nn.Identity()
-        )
-        self.k_norm = (
-            args.norm_type(
-                args.n_heads * self.head_dim,
-                eps=args.norm_eps,
-            )
-            if self.apply_qk_norm
-            else nn.Identity()
-        )
-
-    def forward(self, x: torch.Tensor, is_causal=True, past_key_value=None, use_cache=False):
-        batchsize, q_len, _ = x.shape
-        queries, keys, vals = self.in_proj(x).chunk(3, dim=-1)
-
-        queries = self.q_norm(queries)
-        keys = self.k_norm(keys)
-
-        queries = queries.view(batchsize, q_len, self.n_heads, self.head_dim)
-        keys = keys.view(batchsize, q_len, self.n_heads, self.head_dim)
-        vals = vals.view(batchsize, q_len, self.n_heads, self.head_dim)
-
-        past_length = 0 if past_key_value is None else past_key_value[0].shape[1]
-        queries, keys, vals = self.pos_embed(queries, keys, vals, offset=past_length)
-
-        if past_key_value is not None and use_cache:
-            keys = torch.cat([past_key_value[0], keys], dim=1)
-            vals = torch.cat([past_key_value[1], vals], dim=1)
-
-        if use_cache:
-            past_key_value = (keys, vals)
-
-        # If queries have shape [batch, 1, heads, dim] it means there is only one query in the sequence.
-        # In this case, there is no notion of causal masking, so we can just set is_causal to False.
-        # This is actually needed to get the desired behavior with some implementations of attn_fn with causal masking (e.g. xformers).
-        output = self.attn_fn(
-            queries,
-            keys,
-            vals,
-            is_causal=(is_causal and queries.shape[1] > 1),
-        )
-
-        output = output.view(batchsize, q_len, -1)
-
-        return self.out_proj(output), past_key_value
+from open_lm.attention.custom_attention import CustomAttn
+from open_lm.attention.linear_attention import LinearAttn
 
 
 class Block(nn.Module):
@@ -113,7 +17,12 @@ class Block(nn.Module):
         self.n_heads = args.n_heads
         self.dim = args.dim
         self.head_dim = args.dim // args.n_heads
-        self.attention = CustomAttn(layer_id, args)
+        self.attention_type = args.attention_type
+
+        if args.attention_type in ["xformers", "flash"]:
+            self.attention = CustomAttn(layer_id, args)
+        elif args.attention_type in ["fast_linear", "loop_linear", "linear"]:
+            self.attention = LinearAttn(layer_id, args)
 
         if args.ffn_type == "swiglu":
             # this follows llama / lit llama -- go to multiple of 256
@@ -155,7 +64,7 @@ class Block(nn.Module):
     def forward(self, x, past_key_value=None, use_cache=False):
         h, past_key_value = self.attention(
             self.attention_norm(x),
-            is_causal=True,
+            causal=True,
             past_key_value=past_key_value,
             use_cache=use_cache,
         )

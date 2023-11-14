@@ -10,7 +10,7 @@ from open_lm.utils.transformers.hf_model import OpenLMforCausalLM
 from open_lm.utils.transformers.hf_config import OpenLMConfig
 from open_lm.utils.llm_foundry_wrapper import SimpleComposerOpenLMCausalLM
 from open_lm.params import add_model_args, create_params
-from transformers import GPTNeoXTokenizerFast
+from transformers import GPTNeoXTokenizerFast, LlamaTokenizerFast
 import timeit
 import wikipedia
 
@@ -19,7 +19,7 @@ builtin_print = __builtin__.print
 
 
 @torch.inference_mode()
-def run_model(open_lm: OpenLMforCausalLM, tokenizer, args):
+def run_model(open_lm: OpenLMforCausalLM, tokenizer, args, use_cache=None):
     dist.initialize_dist(get_device(None), timeout=600)
     if args.input_text == "random":
         wikipedia.set_lang("en")
@@ -37,12 +37,8 @@ def run_model(open_lm: OpenLMforCausalLM, tokenizer, args):
                 rand_page = None  # If the page is too short, try again
         chunk_len = args.chunk_len
         random_index = int((content_len - chunk_len) * torch.rand(1))
-        content_tokenized["input_ids"] = content_tokenized["input_ids"][
-            random_index : random_index + chunk_len
-        ]
-        content_tokenized["input_ids"] = content_tokenized["input_ids"][
-            random_index : random_index + chunk_len
-        ]
+        content_tokenized["input_ids"] = content_tokenized["input_ids"][random_index : random_index + chunk_len]
+        content_tokenized["input_ids"] = content_tokenized["input_ids"][random_index : random_index + chunk_len]
         input = content_tokenized
     else:
         input = tokenizer(args.input_text)
@@ -75,9 +71,7 @@ def run_model(open_lm: OpenLMforCausalLM, tokenizer, args):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--checkpoint")
-    parser.add_argument(
-        "--model", type=str, default="open_lm_1b", help="Name of the model to use"
-    )
+    parser.add_argument("--model", type=str, default="open_lm_1b", help="Name of the model to use")
 
     parser.add_argument("--input-text", required=True)
     parser.add_argument("--max-gen-len", default=200, type=int)
@@ -98,79 +92,77 @@ def main():
         tokenizer = LlamaTokenizerFast.from_pretrained(args.tokenizer)
     else:
         raise ValueError(f"Unknown tokenizer {args.tokenizer}")
+
     if args.checkpoint is not None:
         print("Loading checkpoint from disk...")
         checkpoint = torch.load(args.checkpoint)
         state_dict = checkpoint["state_dict"]
         state_dict = {x.replace("module.", ""): y for x, y in state_dict.items()}
+        # Remove attention bias if it exists.
+        # It is just a trick to make the model causal and not actually a learned parameter
+        for k in list(state_dict.keys()):
+            if k.endswith("attention.bias"):
+                del state_dict[k]
         open_lm.model.load_state_dict(state_dict)
     open_lm.model.eval()
 
     num_gen = 1
-    gen_time = timeit.timeit(
-        lambda: run_model(open_lm, tokenizer, args), number=num_gen
-    )
-    gen_time = timeit.timeit(
-        lambda: run_model(open_lm, tokenizer, args), number=num_gen
-    )
+    gen_time = timeit.timeit(lambda: run_model(open_lm, tokenizer, args), number=num_gen)
+    gen_time = timeit.timeit(lambda: run_model(open_lm, tokenizer, args), number=num_gen)
     print(f"Average time per generation: {gen_time / num_gen}")
 
     context_len = [
         # 128,
         # 256,
-        # 512,
+        512,
         1024,
-        # 1536,
+        1536,
     ]  # , 2048, 2560, 3072, 3584, 4096, 4608, 5120, 5632]
     gen_len = [
         # 128,
         # 256,
-        # 512,
+        512,
         1024,
-        # 1536,
+        1536,
     ]  # , 2048, 2560, 3072, 3584, 4096, 4608, 5120, 5632]
-    # context_len = [2048, 2560, 3072, 3584, 4096, 4608, 5120, 5632]
-    # gen_len = [2048, 2560, 3072, 3584, 4096, 4608, 5120, 5632]
     test_generate_speed(open_lm, tokenizer, args, context_len, gen_len, num_repeat=1)
 
 
 def test_generate_speed(model, tokenizer, args, context_len, gen_len, num_repeat=10):
-    compute_times = []
+    compute_times_with_cache = []
+    compute_times_without_cache = []
     context_lengthes = []
     gen_lengthes = []
     for cont_len in context_len:
         for g_len in gen_len:
             if cont_len + g_len > model.model.seq_len:
                 continue
-            # try:
-            args.input_texs = "random"
+            args.input_text = "random"
             args.chunk_len = cont_len
             args.max_gen_len = g_len
-            gen_time = timeit.timeit(
-                lambda: run_model(model, tokenizer, args), number=num_repeat
-            )
-            gen_time = timeit.timeit(
-                lambda: run_model(model, tokenizer, args), number=num_repeat
-            )
-            compute_times.append(gen_time / num_repeat)
+            args.use_cache = True
+            gen_time_with_cache = timeit.timeit(lambda: run_model(model, tokenizer, args), number=num_repeat)
+            args.use_cache = False
+            gen_time_without_cache = timeit.timeit(lambda: run_model(model, tokenizer, args), number=num_repeat)
+            compute_times_with_cache.append(gen_time_with_cache / num_repeat)
+            compute_times_without_cache.append(gen_time_without_cache / num_repeat)
             context_lengthes.append(cont_len)
             gen_lengthes.append(g_len)
+            time_gain = (gen_time_without_cache - gen_time_with_cache) / gen_time_without_cache * 100
             print(
-                f"Average time per generation: {gen_time / num_repeat}, (context_len, gen_len) = ({cont_len}, {g_len})"
+                f"{cont_len:<14} | {g_len:<17} | {compute_times_with_cache[-1]:<20} | {compute_times_without_cache[-1]:<20} | {time_gain:<20.2f}"
             )
-            # except Exception as e:
-            #     compute_times.append("Failed")
-            #     context_lengthes.append(cont_len)
-            #     gen_lengthes.append(g_len)
-            #     print(f"Failed to generate with context_len = {cont_len}, gen_len = {g_len}")
-            #     print(e)
-
     # Print the results in a nice table
-    print("Context length | Generation length | Time per generation")
-    print("--------------------------------------------------------")
-    for c_time, cont_len, g_len in zip(compute_times, context_lengthes, gen_lengthes):
-        print(f"{cont_len:<14} | {g_len:<17} | {c_time:<20}")
-    print("--------------------------------------------------------")
+    print("Context length | Generation length | Time with cache | Time without cache | Time gain (%)")
+    print("--------------------------------------------------------------------------------------------")
+    for c_time_with_cache, c_time_without_cache, cont_len, g_len in zip(
+        compute_times_with_cache, compute_times_without_cache, context_lengthes, gen_lengthes
+    ):
+        time_gain = (c_time_without_cache - c_time_with_cache) / c_time_without_cache * 100
+        print(
+            f"{cont_len:<14} | {g_len:<17} | {c_time_with_cache:<16.4f} | {c_time_without_cache:<19.4f} | {time_gain:<15.2f}"
+        )
+    print("--------------------------------------------------------------------------------------------")
 
 
 if __name__ == "__main__":

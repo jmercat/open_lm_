@@ -4,6 +4,7 @@ import os
 import subprocess
 import yaml
 from datetime import datetime
+from pathlib import Path
 
 import boto3
 import sagemaker
@@ -61,16 +62,13 @@ def main():
     # Use first line of file docstring as description if it exists.
     parser = argparse.ArgumentParser()
     parser.add_argument("--build", action="store_true", help="Build image from scratch")
-    parser.add_argument(
-        "--update", action="store_true", help="Update code in image, don't re-build"
-    )
+    parser.add_argument("--update", action="store_true", help="Update code in image, don't re-build")
     parser.add_argument("--local", action="store_true")
     parser.add_argument("--instance-type", default="p4d", help="Instance type to use")
     parser.add_argument("--user", required=True, help="User name")
     parser.add_argument("--cfg-path", required=True, help="Launch config")
-    parser.add_argument(
-        "--instance-count", type=int, default=1, help="Number of instances to use"
-    )
+    parser.add_argument("--instance-count", type=int, default=1, help="Number of instances to use")
+    parser.add_argument("--profile", default="default", help="AWS profile to use")
     args = parser.parse_args()
 
     setup_tmp_name = "./setup_renamed_for_sagemaker.py"
@@ -122,9 +120,7 @@ def main_after_setup_move(args):
         train_args = yaml.safe_load(f)
     if "name" not in train_args:
         train_args["name"] = Path(args.cfg_path).stem
-    train_args["logs"] = (
-        checkpoint_local_path if args.instance_type != "local" else "./logs/debug"
-    )
+    train_args["logs"] = checkpoint_local_path if args.instance_type != "local" else "./logs/debug"
 
     def get_job_name(base, train_args):
         now = datetime.now()
@@ -138,9 +134,7 @@ def main_after_setup_move(args):
 
     job_name = get_job_name(base_job_name, train_args)
 
-    output_root = (
-        f"s3://tri-ml-sandbox-16011-us-east-1-datasets/sagemaker/{args.user}/{NAME}/"
-    )
+    output_root = f"s3://tri-ml-sandbox-16011-us-east-1-datasets/sagemaker/{args.user}/{NAME}/"
     output_s3 = os.path.join(output_root, job_name)
     instance_type = {
         "local": "local_gpu",
@@ -160,8 +154,8 @@ def main_after_setup_move(args):
         # sagemaker_session=sagemaker_session,
         output_path=output_s3,
         job_name=job_name,
-        checkpoint_s3_uri=None if args.local else f"{output_s3}/checkpoint",
-        checkpoint_local_path=None if args.local else checkpoint_local_path,
+        checkpoint_s3_uri=None if args.instance_type == "local" else f"{output_s3}/checkpoint",
+        checkpoint_local_path=None if args.instance_type == "local" else checkpoint_local_path,
         code_location=output_s3,
         # Training using SMDataParallel Distributed Training Framework
         distribution={"torch_distributed": {"enabled": True}},
