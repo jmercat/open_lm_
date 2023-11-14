@@ -313,6 +313,13 @@ def parse_args(args):
         help="path to latest checkpoint (default: none)",
     )
     parser.add_argument(
+        "--load-strict",
+        default=True,
+        type=parse_bool,
+        choices=[True, False],
+        help="Whether to load the model strictly (i.e. all keys must match).",
+    )
+    parser.add_argument(
         "--precision",
         choices=["amp", "amp_bf16", "amp_bfloat16", "bf16", "fp16", "fp32"],
         default="amp",

@@ -129,7 +129,7 @@ def train_one_epoch(model, data, loss, epoch, optimizer, scaler, scheduler, args
             step = 0
 
         if not args.skip_scheduler:
-            scheduler(step)
+            current_lr = scheduler(step)
 
         (texts,) = batch
         texts = torch.LongTensor(texts).to(device)

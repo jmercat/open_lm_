@@ -21,16 +21,16 @@ def run_command(command):
     subprocess.run(command, shell=True, check=True)
 
 
-def get_image(user, build_image=False, update_image=False, profile="poweruser"):
+def get_image(user, build_image=False, update_image=False, profile="default"):
     os.environ["AWS_PROFILE"] = f"{profile}"
-    account = subprocess.getoutput(f"aws --profile {profile} sts get-caller-identity --query Account --output text")
+    account = subprocess.getoutput(f"aws sts get-caller-identity --query Account --output text")
     algorithm_name = f"{user}-{NAME}"
     region = "us-east-1"
     fullname = f"{account}.dkr.ecr.{region}.amazonaws.com/{algorithm_name}:latest"
     if not build_image and not update_image:
         return fullname
 
-    login_cmd = f"aws ecr get-login-password --region {region} --profile ${profile} | docker login --username AWS --password-stdin"
+    login_cmd = f"aws ecr get-login-password --region {region} | docker login --username AWS --password-stdin"
 
     if build_image:
         print("Building container")

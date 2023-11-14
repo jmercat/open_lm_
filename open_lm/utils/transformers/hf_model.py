@@ -97,15 +97,7 @@ class OpenLMforCausalLM(OpenLMModel):
     def prepare_inputs_for_generation(
         self, input_ids, past_key_values=None, attention_mask=None, inputs_embeds=None, **kwargs
     ):
-        if past_key_values is not None:
-            # If past_key_values are defined they should match the expected shape that matches with `input_ids`
-            assert (
-                past_key_values[0][0].shape[0] == input_ids.shape[0]
-            ), "Input shape and past_key_values shape mismatch"
-            assert (
-                past_key_values[0][0].shape[1] == input_ids.shape[1] - 1
-            ), "Input shape and past_key_values shape mismatch"
-
+        if past_key_values is not None:            
             # keep only the last token because others are represented in past_key_values
             input_ids = input_ids[:, -1:]
 

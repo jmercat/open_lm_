@@ -12,8 +12,6 @@ Extra Credits:
 
 """
 
-import math
-
 import torch
 import triton
 import triton.language as tl
@@ -116,7 +114,7 @@ configs = [
     # triton.Config({'BLOCK_M': 256, 'BLOCK_N': 128}, num_stages=3, num_warps=8),
     # triton.Config({'BLOCK_M': 256, 'BLOCK_N': 32}, num_stages=3, num_warps=8),
     # triton.Config({'BLOCK_M': 256, 'BLOCK_N': 32}, num_stages=3, num_warps=4),
-    # triton.Config({'BLOCK_M': 128, 'BLOCK_N': 32}, num_stages=3, num_warps=4),
+    triton.Config({'BLOCK_M': 128, 'BLOCK_N': 32}, num_stages=3, num_warps=4),
     triton.Config({"BLOCK_M": 128, "BLOCK_N": 32}, num_stages=4, num_warps=4),
     triton.Config({"BLOCK_M": 128, "BLOCK_N": 32}, num_stages=4, num_warps=8),
     triton.Config({"BLOCK_M": 128, "BLOCK_N": 32}, num_stages=7, num_warps=8),
@@ -866,7 +864,9 @@ class _attention(torch.autograd.Function):
         # BLK_SLICE_FACTOR = 2
         arg_k = k
         arg_k = arg_k * ctx.qk_scale
-        assert N_CTX % PRE_BLOCK == 0, f"N_CTX ({N_CTX}) must be divisible by {PRE_BLOCK}"
+        assert (
+            N_CTX % PRE_BLOCK == 0
+        ), f"N_CTX ({N_CTX}) must be divisible by {PRE_BLOCK}"
 
         grid = lambda meta: (N_CTX // meta["BLOCK_N1"], 1, BATCH * N_HEAD)
         _attn_bwd[grid](

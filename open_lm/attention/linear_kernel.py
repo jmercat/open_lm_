@@ -12,7 +12,7 @@ def linear_attn_func(q, k, v, causal: bool, qk_scale: float) -> torch.Tensor:
     return output
 
 @torch.jit.script
-def loop_linear_attn_func(q, k, v, causal: bool, qk_scale: float, block_size: int = 128, mask=MASK) -> torch.Tensor:
+def loop_linear_attn_func(q, k, v, causal: bool, qk_scale: float, block_size: int = 512, mask=MASK) -> torch.Tensor:
     assert causal, "Only causal attention is supported"
     batch_size, num_heads, seqlen, head_dim = q.shape
     assert seqlen == k.shape[2] and seqlen == v.shape[2]
@@ -23,10 +23,10 @@ def loop_linear_attn_func(q, k, v, causal: bool, qk_scale: float, block_size: in
     mask_chunk = mask[:, :, :block_size, :block_size].to(q.device)
     for chunk in range(0, seqlen, block_size):
         q_chunk = q[:, :, chunk : chunk + block_size, :]
-        k_chunk = k[:, :, chunk : chunk + block_size, :]
+        k_chunk = k[:, :, chunk : chunk + block_size, :] * qk_scale
         v_chunk = v[:, :, chunk : chunk + block_size, :]
         s_n = s + k_chunk.transpose(-1, -2) @ v_chunk
-        lin_attention = q_chunk @ (k_chunk.transpose(-2, -1) * qk_scale)
+        lin_attention = q_chunk @ k_chunk.transpose(-2, -1)
         lin_attention = lin_attention.masked_fill(mask_chunk, float(0.0))
         output_chunk = lin_attention @ v_chunk
         output[:, :, chunk : chunk + block_size, :] = output_chunk + (q_chunk @ s)
