@@ -441,6 +441,7 @@ def parse_args(args):
     )
     parser.add_argument(
         "--fsdp-hybrid-o2",
+        default=False,
         type=parse_bool,
         choices=[True, False],
     )

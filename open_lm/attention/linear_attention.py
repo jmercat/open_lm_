@@ -113,7 +113,7 @@ class LinearAttn(nn.Module):
             offset=offset,
         )
         queries = queries.transpose(1, 2)
-        keys = keys.transpose(1, 2)
+        keys = keys.transpose(1, 2) * self.qk_scale
         vals = vals.transpose(1, 2)
         return queries, keys, vals
 
@@ -161,11 +161,11 @@ class LinearAttn(nn.Module):
         return output, past_key_value
 
     def forward_parallel(self, x: torch.Tensor, causal):
-        seqlen = x.shape[1]
-        self._set_mask(seqlen, x.device)
+        # seqlen = x.shape[1]
+        # self._set_mask(seqlen, x.device)
         queries, keys, vals = self._get_qkv(x)
 
-        output = self.linear_attn_fn(queries, keys, vals, causal, self.qk_scale)
+        output = self.linear_attn_fn(queries, keys, vals, causal, 1.0)
         # lin_attention = (queries @ keys.transpose(-2, -1))
         # lin_attention = lin_attention.masked_fill(self.mask[:, :, :seqlen, :seqlen] == 0, float(0.0))
         # output = lin_attention @ vals # (B, nh, T, T) x (B, nh, T, h[s) -> (B, nh, T, hs)
@@ -221,11 +221,11 @@ class LinearAttn(nn.Module):
                 device=x.device,
                 dtype=x.dtype,
             )
-        chunk = x.shape[1]
-        self._set_mask(chunk, x.device)
+        # chunk = x.shape[1]
+        # self._set_mask(chunk, x.device)
         queries, keys, vals = self._get_qkv(x, offset)
 
-        output, s_n = self.do_forward_chunk(queries, keys, vals, s, causal, self.qk_scale)
+        output, s_n = self.do_forward_chunk(queries, keys, vals, s, causal, 1.0)
 
         return self._output(output), s_n
 
