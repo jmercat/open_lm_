@@ -32,5 +32,5 @@ icl_tasks:
 -
   label: hellaswag
   dataset_uri: eval/local_data/hellaswag.jsonl # ADD YOUR OWN DATASET URI
-  num_fewshot: [0]
+  num_fewshot: [10]
   icl_task_type: multiple_choice

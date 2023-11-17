@@ -1,8 +1,7 @@
-from typing import Tuple
-
 import torch
 from torch import Tensor
 from torch.nn import CrossEntropyLoss
+from torch.nn.parameter import Parameter
 
 
 class CrossEntropyLossWithZLoss(CrossEntropyLoss):
@@ -54,43 +53,39 @@ class TimeWeightedCrossEntropyLoss(CrossEntropyLoss):
         super().__init__(size_average, ignore_index, reduction="none", label_smoothing=label_smoothing)
         self.eos = endofsequence
         self.beta = beta
-        self.weights = None
         self.seq_len = seq_len
+        self.register_buffer("weights", torch.zeros(seq_len, requires_grad=False, dtype=torch.float32)/seq_len)
 
     def forward(self, logits: Tensor, target: Tensor) -> Tensor:
         self.reduction = "none"
         cross_entropy = super().forward(logits , target).reshape(-1, self.seq_len)
         logits = logits.reshape(-1, self.seq_len, logits.shape[-1])
         target = target.reshape(-1, self.seq_len)
-        if self.weights is None:
-            self.weights = torch.ones_like(logits[0, :, 0], dtype=torch.float32, requires_grad=False)/logits.shape[1]
 
         # Compute positions of the real sequence, i.e. the distance to the previous eos token
         _, positions = get_real_sequence_indices(target, eos_id=self.eos)
 
-        # Compute the average cross entropy at each position 
+        # Compute the average cross entropy at each position
         weight_sequence = torch.zeros_like(logits[:, :, 0])
         weight_sequence = torch.scatter_reduce(input=weight_sequence, src=cross_entropy, index=positions, dim=1, reduce="mean")
 
         # The weight is the inverse of the normalized average loss at each position
         weight_sequence_mask = weight_sequence != 0
-        weight_sequence = 1.0 / weight_sequence.clamp(min=1e-1, max=1e3)
+        mask_sum = weight_sequence_mask.sum(0)
+        weight_sequence = 1.0 / (weight_sequence.clamp(min=1e-1, max=1e3) * mask_sum.unsqueeze(0))
         weight_sequence_sum = weight_sequence[weight_sequence_mask].sum()
         weight_sequence /= weight_sequence_sum
-        mask_sum = weight_sequence_mask.sum(0)
-        weight_sequence = (weight_sequence * weight_sequence_mask).sum(0) / mask_sum.clamp_min(1)
+        weight_sequence = (weight_sequence * weight_sequence_mask).sum(0)
         weight_sequence = torch.where(mask_sum == 0, self.weights, weight_sequence)
-        print(f"New {weight_sequence.sum()}")
 
-        # Update the weights as the exponential moving average of the weights of the current sequence
+        # Update the weights as the exponential moving average of the weights of the current sequence and normalize
         self.weights = self.beta * self.weights + (1 - self.beta) * weight_sequence.detach()
+        self.weights = self.weights / self.weights.sum()
 
         # Compute the loss with the new weights along the sequence dimension
         positions[:, 0] = 1  # We still want to predict the first token
         cross_entropy = torch.where(positions == 0, 0, cross_entropy)
-        weight_sum = self.weights.sum()
-        print(f"global {weight_sum}")
-        loss = (cross_entropy.mean(0) * self.weights / weight_sum).sum()
+        loss = (cross_entropy.mean(0) * self.weights).sum()
 
         return loss
 

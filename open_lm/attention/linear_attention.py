@@ -60,6 +60,10 @@ class LinearAttn(nn.Module):
         # initialize weights by trunc_normal(1/sqrt(fan_in))
         std = 1.0 / math.sqrt(args.dim)
         torch.nn.init.trunc_normal_(self.in_proj.weight, std=std, a=-3 * std, b=3 * std)
+        # initialize weights of the residual to a small value (0.1 * std)
+        torch.nn.init.trunc_normal_(self._totrain_q_embed.weight, std=0.1 * std, a=-0.3 * std, b=0.3 * std)
+        torch.nn.init.trunc_normal_(self._totrain_k_embed.weight, std=0.1 * std, a=-0.3 * std, b=0.3 * std)
+
         # scale init by depth as in https://arxiv.org/abs/1908.11365 -- worked slightly better.
         std = std / math.sqrt(2 * (layer_id + 1))
         torch.nn.init.trunc_normal_(self.out_proj.weight, std=std, a=-3 * std, b=3 * std)

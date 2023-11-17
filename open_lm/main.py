@@ -614,7 +614,7 @@ def main(args):
         if args.sequence_weighted_loss_beta != 0.0:
             if is_master(args):
                 logging.info("Using TimeWeightedCrossEntropyWithZLoss.")
-            loss = TimeWeightedCrossEntropyWithZLoss(args.seq_len, eps=args.z_loss_coefficient, beta=args.sequence_weighted_loss_beta)
+            loss = TimeWeightedCrossEntropyWithZLoss(args.seq_len, eps=args.z_loss_coefficient, beta=args.sequence_weighted_loss_beta).to(device)
         else:
             if is_master(args):
                 logging.info("Using CrossEntropyLossWithZLoss.")
@@ -623,7 +623,7 @@ def main(args):
         if args.sequence_weighted_loss_beta != 0.0:
             if is_master(args):
                 logging.info("Using TimeWeightedCrossEntropyLoss.")
-            loss = TimeWeightedCrossEntropyLoss(args.seq_len, beta=args.sequence_weighted_loss_beta)
+            loss = TimeWeightedCrossEntropyLoss(args.seq_len, beta=args.sequence_weighted_loss_beta).to(device)
         else:
             if is_master(args):
                 logging.info("Using CrossEntropyLoss.")

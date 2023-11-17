@@ -5,11 +5,12 @@ import json
 import os
 
 
-def download_checkpoint(path="./checkpoints/auto-download/"):
+def download_checkpoint():
     parser = argparse.ArgumentParser()
     parser.add_argument("--wandb-name", type=str, default="")
     parser.add_argument("--wandb-id", type=str, default="")
     parser.add_argument("--epoch", type=int, default=1)
+    parser.add_argument("--output", type=str, default="./checkpoints/auto-download/")
     args, others = parser.parse_known_args()
 
     wandb_name = args.wandb_name
@@ -30,16 +31,20 @@ def download_checkpoint(path="./checkpoints/auto-download/"):
         run = wandb_api.run(args.wandb_id)
     s3_path = "/".join(run.config["sagemaker_submit_directory"].split("/")[:-3])
     s3_path = s3_path + "/checkpoint" + f"/{run.config['name']}"
+
+    if not os.path.exists(args.output):
+        os.makedirs(args.output)
+        
     print(f"Downloading checkpoint from {s3_path}")
     print(
-        f"aws s3 sync {s3_path + '/checkpoints/'} {path} --exclude \"*\" --include \"epoch_{epoch}.pt\""
+        f"aws s3 sync {s3_path + '/checkpoints/'} {args.output} --exclude \"*\" --include \"epoch_{epoch}.pt\""
     )
     subprocess.run(
-        f"aws s3 sync {s3_path + '/checkpoints/'} {path} --exclude \"*\" --include \"epoch_{epoch}.pt\"",
+        f"aws s3 sync {s3_path + '/checkpoints/'} {args.output} --exclude \"*\" --include \"epoch_{epoch}.pt\"",
         shell=True,
     )
     subprocess.run(
-        f'aws s3 sync {s3_path}/ {path} --exclude "*" --include "params.txt"',
+        f'aws s3 sync {s3_path}/ {args.output} --exclude "*" --include "params.txt"',
         shell=True,
     )
 
@@ -47,8 +52,8 @@ def download_checkpoint(path="./checkpoints/auto-download/"):
         "--resume" not in others
     ), "Resume should not be specified in the command line arguments, it is automatically set."
     others.append("--resume")
-    others.append(path + f"epoch_{epoch}.pt")
-    print(f"Downloading from {path + f'epoch_{epoch}.pt'}")
+    others.append(args.output + f"epoch_{epoch}.pt")
+    print(f"Downloading from {args.output + f'epoch_{epoch}.pt'}")
 
     model_args = json.load(
         open(f"open_lm/model_configs/{run.config['model']}.json", "r")
