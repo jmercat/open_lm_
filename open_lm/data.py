@@ -303,6 +303,17 @@ def filter_lt_seqlen(seq_len, x):
 
     return valid_sample
 
+def get_real_sequence_indices(x, eos_id):
+    # NOTE: this is a bit of a hack, but we need to get the indices of the real sequence
+    # (i.e. excluding the eos in the middle of the sequences) to compute the loss. 
+    # We do this by finding the index of the distance to the previous eos token.
+    
+    eos_idx = torch.argwhere(x == eos_id)
+    positions = torch.arange(x.shape[1], device=x.device).unsqueeze(0).repeat(x.shape[0], 1)
+    for (i, j) in eos_idx:
+        positions[i, j:] = positions[i, j:] - positions[i, j] - 1
+
+    return x, positions
 
 def get_wds_dataset(
     args,
@@ -316,6 +327,11 @@ def get_wds_dataset(
     input_shards_ = args.train_data if is_train else args.val_data
 
     assert input_shards_ is not None
+
+    if tokenizer is not None:
+        eos_id = tokenizer.eos_token_id
+    else:
+        eos_id = 0
 
     datasets = []
     all_num_samples = []

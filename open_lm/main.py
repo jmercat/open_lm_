@@ -31,7 +31,7 @@ from torch.distributed.fsdp.wrap import transformer_auto_wrap_policy
 
 from open_lm.data import proc_token
 from open_lm.model import Block
-from open_lm.losses import CrossEntropyLossWithZLoss
+from open_lm.losses import CrossEntropyLossWithZLoss, TimeWeightedCrossEntropyLoss, TimeWeightedCrossEntropyWithZLoss
 
 try:
     import wandb
@@ -132,14 +132,15 @@ def load_optimizer(args, model, optimizer, scaler):
     else:
         checkpoint = pt_load(args.resume, map_location="cpu")
     if "optimizer" in checkpoint:
-        if optimizer is not None:
-            osd = checkpoint["optimizer"]
-            if args.fsdp:
-                osd = FSDP.optim_state_dict_to_load(model=model, optim=optimizer, optim_state_dict=osd)
-            optimizer.load_state_dict(osd)
-            logging.info(f"=> resuming optimizer")
-        if scaler is not None and "scaler" in checkpoint:
-            scaler.load_state_dict(checkpoint["scaler"])
+        logging.info(f"=> WARNING: not resuming optimizer.")
+        # if optimizer is not None:
+        #     osd = checkpoint["optimizer"]
+        #     if args.fsdp:
+        #         osd = FSDP.optim_state_dict_to_load(model=model, optim=optimizer, optim_state_dict=osd)
+        #     optimizer.load_state_dict(osd)
+        #     logging.info(f"=> resuming optimizer")
+        # if scaler is not None and "scaler" in checkpoint:
+        #     scaler.load_state_dict(checkpoint["scaler"])
     else:
         logging.info(f"=> WARNING: not resuming optimizer.")
 
@@ -609,11 +610,24 @@ def main(args):
 
         return
 
-    loss = torch.nn.CrossEntropyLoss()
     if args.z_loss_coefficient != 0.0:
-        if is_master(args):
-            logging.info("Using CrossEntropyLossWithZLoss.")
-        loss = CrossEntropyLossWithZLoss(args.z_loss_coefficient)
+        if args.sequence_weighted_loss_beta != 0.0:
+            if is_master(args):
+                logging.info("Using TimeWeightedCrossEntropyWithZLoss.")
+            loss = TimeWeightedCrossEntropyWithZLoss(args.seq_len, eps=args.z_loss_coefficient, beta=args.sequence_weighted_loss_beta)
+        else:
+            if is_master(args):
+                logging.info("Using CrossEntropyLossWithZLoss.")
+            loss = CrossEntropyLossWithZLoss(args.z_loss_coefficient)
+    else:
+        if args.sequence_weighted_loss_beta != 0.0:
+            if is_master(args):
+                logging.info("Using TimeWeightedCrossEntropyLoss.")
+            loss = TimeWeightedCrossEntropyLoss(args.seq_len, beta=args.sequence_weighted_loss_beta)
+        else:
+            if is_master(args):
+                logging.info("Using CrossEntropyLoss.")
+            loss = torch.nn.CrossEntropyLoss()
 
     for epoch in range(start_epoch, args.epochs):
         if is_master(args):

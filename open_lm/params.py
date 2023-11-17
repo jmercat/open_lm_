@@ -241,6 +241,12 @@ def parse_args(args):
         help="regularization term to make sure logits not too big, based on: https://github.com/google-research/t5x/blob/main/t5x/losses.py#L33-L38",
     )
     parser.add_argument(
+        "--sequence-weighted-loss-beta",
+        type=float,
+        default=0.0,
+        help="beta for sequence weighted loss",
+    )
+    parser.add_argument(
         "--log-logit-mean",
         default=False,
         type=parse_bool,
