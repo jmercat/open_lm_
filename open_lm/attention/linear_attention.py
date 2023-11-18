@@ -42,27 +42,29 @@ class LinearAttn(nn.Module):
         self.linear_attn_fn, self.do_forward_chunk = get_attn_func(args, projection_factor)
         self.apply_qk_norm = args.apply_qk_norm
 
-        self._totrain_head_norm = args.norm_type(
-            self.head_dim,
-            eps=args.norm_eps,
-        )
+        # self._totrain_head_norm = args.norm_type(
+            # self.head_dim,
+            # eps=args.norm_eps,
+        # )
+        self._totrain_gn = nn.GroupNorm(num_groups=args.n_heads, num_channels=args.n_heads * self.head_dim, affine=False)
 
-        self._totrain_k_embed = nn.Linear(
+
+        self._totrain_embed = nn.Linear(
             args.n_heads * self.head_dim,
             args.n_heads * int(projection_factor * self.head_dim),
         )
-        self._totrain_q_embed = nn.Linear(
-            args.n_heads * self.head_dim,
-            args.n_heads * int(projection_factor * self.head_dim),
-        )
+        # self._totrain_q_embed = nn.Linear(
+        #     args.n_heads * self.head_dim,
+        #     args.n_heads * int(projection_factor * self.head_dim),
+        # )
         self.mask = None
 
         # initialize weights by trunc_normal(1/sqrt(fan_in))
         std = 1.0 / math.sqrt(args.dim)
         torch.nn.init.trunc_normal_(self.in_proj.weight, std=std, a=-3 * std, b=3 * std)
         # initialize weights of the residual to a small value (0.1 * std)
-        torch.nn.init.trunc_normal_(self._totrain_q_embed.weight, std=0.1 * std, a=-0.3 * std, b=0.3 * std)
-        torch.nn.init.trunc_normal_(self._totrain_k_embed.weight, std=0.1 * std, a=-0.3 * std, b=0.3 * std)
+        # torch.nn.init.trunc_normal_(self._totrain_q_embed.weight, std=0.1 * std, a=-0.3 * std, b=0.3 * std)
+        # torch.nn.init.trunc_normal_(self._totrain_k_embed.weight, std=0.1 * std, a=-0.3 * std, b=0.3 * std)
 
         # scale init by depth as in https://arxiv.org/abs/1908.11365 -- worked slightly better.
         std = std / math.sqrt(2 * (layer_id + 1))
@@ -97,18 +99,22 @@ class LinearAttn(nn.Module):
 
         vals = vals.view(batchsize, seqlen, self.n_heads, self.head_dim)
 
-        queries = (
-            1 + self._totrain_q_embed(queries.view(batchsize, seqlen, self.n_heads * self.head_dim))
-        ) * queries.view(batchsize, seqlen, self.n_heads * self.head_dim)
-        keys = (1 + self._totrain_k_embed(keys.view(batchsize, seqlen, self.n_heads * self.head_dim))) * keys.view(
-            batchsize, seqlen, self.n_heads * self.head_dim
-        )
-        queries = self._totrain_q_norm(queries).view(
-            batchsize, seqlen, self.n_heads * int(self.head_dim * self.projection_factor)
-        )
-        keys = self._totrain_k_norm(keys).view(
-            batchsize, seqlen, self.n_heads * int(self.head_dim * self.projection_factor)
-        )
+        queries = F.relu(self._totrain_embed(queries.view(batchsize, seqlen, self.n_heads* int(self.head_dim * self.projection_factor))))
+        keys = F.relu(self._totrain_embed(keys.view(batchsize, seqlen, self.n_heads* int(self.head_dim * self.projection_factor))))
+ 
+
+        # queries = (
+        #     1 + self._totrain_q_embed(queries.view(batchsize, seqlen, self.n_heads * self.head_dim))
+        # ) * queries.view(batchsize, seqlen, self.n_heads * self.head_dim)
+        # keys = (1 + self._totrain_k_embed(keys.view(batchsize, seqlen, self.n_heads * self.head_dim))) * keys.view(
+        #     batchsize, seqlen, self.n_heads * self.head_dim
+        # )
+        # queries = self._totrain_q_norm(queries).view(
+        #     batchsize, seqlen,attn_embed self.n_heads * int(self.head_dim * self.projection_factor)
+        # )
+        # keys = self._totrain_k_norm(keys).view(
+        #     batchsize, seqlen, self.n_heads * int(self.head_dim * self.projection_factor)
+        # )
 
         queries, keys, vals = self.pos_embed(
             queries.view(batchsize, seqlen, self.n_heads, int(self.head_dim * self.projection_factor)),
@@ -124,10 +130,10 @@ class LinearAttn(nn.Module):
     def _output(self, output: torch.Tensor):
         output = output.permute(0, 2, 1, 3)
         batchsize, seqlen = output.shape[:2]
-        # normed = self.gn(
-        #     output.reshape(batchsize * seqlen, self.head_dim * self.n_heads)
-        # )
-        normed = self._totrain_head_norm(output)
+        normed = self._totrain_gn(
+            output.reshape(batchsize * seqlen, self.head_dim * self.n_heads)
+        )
+        # normed = self._totrain_head_norm(output)
         normed = normed.view(batchsize, seqlen, self.head_dim * self.n_heads)
 
         # out proj
