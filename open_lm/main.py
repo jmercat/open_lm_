@@ -718,6 +718,20 @@ def main(args):
         if "val" in data:
             evaluation_loss = evaluate(model, data, completed_epoch, args, writer)["loss"]
 
+        if args.wandb and is_master(args):
+            wandb.log({"epoch": completed_epoch})
+            try:
+                loss_state = [[t, w] for t, w in enumerate(loss.get_state())]
+                table = wandb.Table(data=loss_state, columns=["context_length", "weight"])
+                wandb.log(
+                    {
+                        "loss_state": wandb.plot.line(table, "context_length", "weight", 
+                                                      title="Loss weight vs context length"),
+                    }
+                )
+            except AttributeError:
+                pass
+
         # 613 - 610 at halfway
         # Saving checkpoints.
         save_checkpoint(

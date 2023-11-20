@@ -28,6 +28,7 @@ class Params:
     norm_type: nn.Module = nn.LayerNorm
     apply_qk_norm: bool = False
     positional_embedding_type: str = "rotary"
+    base_frequency: int = 10_000
     ffn_type: str = "swiglu"
     attention_type: str = "xformers"
 
@@ -106,6 +107,12 @@ def add_model_args(parser):
         type=str,
         default="rotary",
         help="Type of positional embedding to use. This might be overridden by the model config.",
+    )
+    parser.add_argument(
+        "--base-frequency",
+        type=int,
+        default=10_000,
+        help="Base frequency for rotary positional embeddings. This might be overridden by the model config.",
     )
     parser.add_argument(
         "--attention-type",
@@ -622,6 +629,10 @@ def parse_args(args):
             "pipe:aws s3 cp s3://tri-ml-datasets/openlm/data/2T_no_rpj_tokenized_upsampled_25k_shard/shard_{00000000..00024999}.tar -",
         ]
         print(f"Using {args.train_data=}")
+    elif args.train_data == "stack_16k":
+        args.train_data = [
+            "pipe:aws s3 cp s3://tri-ml-datasets/the_stack_full_ray_tokenized_parquet2jsonl_seqlen_16384/{00000001..00033459}.tar -"
+        ]
     if args.train_data_mix_weights is not None:
         args.train_data_mix_weights = [float(x) for x in args.train_data_mix_weights.split("::")]
         print(f"Using {args.train_data_mix_weights=}")
@@ -690,6 +701,7 @@ def create_params(args, update_args=False):
         norm_type=get_norm_class(cfg.get("model_norm", args.model_norm)),
         apply_qk_norm=cfg.get("qk_norm", args.qk_norm),
         positional_embedding_type=cfg.get("positional_embedding_type", "rotary"),
+        base_frequency=cfg.get("base_frequency", args.base_frequency),
         ffn_type=cfg.get("ffn_type", args.ffn_type),
         attention_type=cfg.get("attention_type", args.attention_type),
     )

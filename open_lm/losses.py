@@ -20,7 +20,9 @@ class CrossEntropyLossWithZLoss(CrossEntropyLoss):
 
     def forward(self, input: Tensor, target: Tensor) -> Tensor:
         return super().forward(input, target) + self.eps * torch.square(torch.logsumexp(input, dim=-1)).mean()
-    
+
+    def get_state(self):
+        return None
 
 def get_real_sequence_indices(x, eos_id):
     # NOTE: this is a bit of a hack, but we need to get the indices of the real sequence
@@ -35,6 +37,7 @@ def get_real_sequence_indices(x, eos_id):
             positions[i, j + 1:] = positions[i, j + 1:] - positions[i, j + 1]
 
     return x, positions
+
 
 class TimeWeightedCrossEntropyLoss(CrossEntropyLoss):
     """
@@ -89,6 +92,9 @@ class TimeWeightedCrossEntropyLoss(CrossEntropyLoss):
 
         return loss
 
+    def get_state(self):
+        return self.weights.detach().cpu().numpy()
+
 
 class TimeWeightedCrossEntropyWithZLoss(TimeWeightedCrossEntropyLoss):
     def __init__(
@@ -106,3 +112,4 @@ class TimeWeightedCrossEntropyWithZLoss(TimeWeightedCrossEntropyLoss):
 
     def forward(self, logits: Tensor, target: Tensor) -> Tensor:
         return super().forward(logits, target) + self.eps * torch.square(torch.logsumexp(logits, dim=-1)).mean()
+    

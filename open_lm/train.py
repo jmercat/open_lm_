@@ -95,6 +95,12 @@ def sample_chunk(chunk, args):
     if args.target_mask_individual is not None:
         targets = replace_tok(targets, args.target_mask_individual, -100)
 
+    if inputs.shape[0] != targets.shape[0]:
+        print("Batch size mismatch, truncating batch!")
+        min_shape = min(inputs.shape[0], targets.shape[0])
+        inputs = inputs[:min_shape]
+        targets = targets[:min_shape]
+
     return inputs, targets
 
 

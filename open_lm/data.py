@@ -333,6 +333,8 @@ def get_wds_dataset(
     else:
         eos_id = 0
 
+    shared_epoch = SharedEpoch(epoch=epoch)  # create a shared epoch store to sync epoch to dataloader worker proc
+
     datasets = []
     all_num_samples = []
     for ii, input_shards in enumerate(input_shards_):
@@ -358,8 +360,6 @@ def get_wds_dataset(
         else:
             # Eval will just exhaust the iterator if the size is not specified.
             num_samples = args.val_num_samples or 0
-
-        shared_epoch = SharedEpoch(epoch=epoch)  # create a shared epoch store to sync epoch to dataloader worker proc
 
         if resampled:
             pipeline = [
