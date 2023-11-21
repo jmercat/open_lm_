@@ -120,14 +120,15 @@ class LLaMARotaryEmbedding(torch.nn.Module):
         (it does not create the embedding dimension) and will likely be picked up (imported) on a ad-hoc basis
     """
 
-    def __init__(self, head_dim: int, num_heads: int, seq_len: int, *_, **__):
+    def __init__(self, head_dim: int, num_heads: int, seq_len: int, base_frequency, *_, **__):
         super().__init__()
         # Generate and save the inverse frequency buffer (non trainable)
         self.freqs_cis = precompute_freqs_cis(
             # Note that self.params.max_seq_len is multiplied by 2 because the token limit for the Llama 2 generation of models is 4096.
             # Adding this multiplier instead of using 4096 directly allows for dynamism of token lengths while training or fine-tuning.
-            head_dim,
-            seq_len * 2,
+            int(head_dim),
+            int(seq_len * 2),
+            base_frequency,
         )
 
     def forward(self, q: torch.Tensor, k: torch.Tensor, start_pos: int = 0) -> Tuple[torch.Tensor, torch.Tensor]:

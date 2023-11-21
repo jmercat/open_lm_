@@ -63,8 +63,9 @@ def add_model_args(parser):
     )
     parser.add_argument(
         "--qk-norm",
-        action="store_true",
         default=False,
+        type=parse_bool,
+        choices=[True, False],
         help="apply --model-norm to qk as in: https://arxiv.org/abs/2302.05442. This might be overridden by the model config.",
     )
     parser.add_argument(
@@ -72,6 +73,12 @@ def add_model_args(parser):
         type=str,
         default="rotary",
         help="Type of positional embedding to use. This might be overridden by the model config.",
+    )
+    parser.add_argument(
+        "--base-frequency",
+        type=int,
+        default=10_000,
+        help="Base frequency for rotary positional embeddings. This might be overridden by the model config.",
     )
 
 
@@ -190,6 +197,12 @@ def parse_args(args):
         type=float,
         default=0.0,
         help="regularization term to make sure logits not too big, based on: https://github.com/google-research/t5x/blob/main/t5x/losses.py#L33-L38",
+    )
+    parser.add_argument(
+        "--sequence-weight-loss-beta",
+        type=float,
+        default=0.0,
+        help="beta for sequence weighted loss",
     )
     parser.add_argument(
         "--log-logit-mean",
@@ -378,7 +391,8 @@ def parse_args(args):
     parser.add_argument(
         "--fsdp-hybrid-o2",
         default=False,
-        action="store_true",
+        type=parse_bool,
+        choices=[True, False],
     )
     parser.add_argument(
         "--fsdp-checkpoint",
@@ -506,11 +520,20 @@ def parse_args(args):
 
     if args.train_data == "openlm_mix_tri_s3":
         args.train_data = [
-            "pipe:aws s3 cp s3://tri-ml-datasets/openlm/data/rpj_tokenized_upsampled_eleutherai/shard_{00000000..00099998}.tar -",
-            "pipe:aws s3 cp s3://tri-ml-datasets/openlm/data/2T_no_rpj_tokenized_upsampled_25k_shard/shard_{00000000..00024998}.tar -",
+            "pipe:aws s3 cp s3://tri-ml-datasets/openlm/data/rpj_tokenized_upsampled_eleutherai/shard_{00000000..00099999}.tar -",
+            "pipe:aws s3 cp s3://tri-ml-datasets/openlm/data/2T_no_rpj_tokenized_upsampled_25k_shard/shard_{00000000..00024999}.tar -",
         ]
-    else:
-        args.train_data = args.train_data.split("::")
+    elif args.train_data == "openlm_code_mix_tri_s3":
+        args.train_data = [
+            "pipe:aws s3 cp s3://tri-ml-datasets/starcoder/ray_tokenized_renamed/{0000001..0052911}.tar -",
+            "pipe:aws s3 cp s3://tri-ml-datasets/openlm/data/rpj_tokenized_upsampled_eleutherai/shard_{00000000..00099999}.tar -",
+            "pipe:aws s3 cp s3://tri-ml-datasets/openlm/data/2T_no_rpj_tokenized_upsampled_25k_shard/shard_{00000000..00024999}.tar -",
+        ]
+        print(f"Using {args.train_data=}")
+    elif args.train_data == "stack_16k":
+        args.train_data = [
+            "pipe:aws s3 cp s3://tri-ml-datasets/the_stack_full_ray_tokenized_parquet2jsonl_seqlen_16384/{00000001..00033459}.tar -",
+        ]
     if args.train_data_mix_weights is not None:
         args.train_data_mix_weights = [float(x) for x in args.train_data_mix_weights.split("::")]
 

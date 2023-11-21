@@ -13,7 +13,6 @@ import xformers.ops as xops
 
 from huggingface_hub import PyTorchModelHubMixin
 
-from open_lm.xpos import XPOS
 from open_lm.norms import get_norm_class
 from open_lm.positional_embedding.head_rotary import HeadRotaryWithCast
 from open_lm.positional_embedding.rotary import RotaryWithCast
@@ -74,13 +73,7 @@ class Params:
     apply_qk_norm: bool = False
     positional_embedding_type: str = "rotary"
     ffn_type: str = "swiglu"
-
-
-class XPOSWithCast(XPOS):
-    def forward(self, q, k, v, offset=0, downscale=False):
-        q = super().forward(q.permute(0, 2, 1, 3), offset=offset, downscale=downscale).permute(0, 2, 1, 3)
-        k = super().forward(k.permute(0, 2, 1, 3), offset=offset, downscale=downscale).permute(0, 2, 1, 3)
-        return q.to(v.dtype), k.to(v.dtype), v
+    base_frequency: int = 10_000
 
 
 def xformers_attn(queries, keys, values, causal):
@@ -93,9 +86,9 @@ def xformers_attn(queries, keys, values, causal):
 def get_pos_embed(args: Params):
     head_dim = args.dim // args.n_heads
     if args.positional_embedding_type == "rotary":
-        return RotaryWithCast(head_dim, args.seq_len)
+        return RotaryWithCast(head_dim, args.seq_len, args.base_frequency)
     elif args.positional_embedding_type == "llama_rotary":
-        return LLaMARotaryWithCast(head_dim, args.n_heads, args.seq_len)
+        return LLaMARotaryWithCast(head_dim, args.n_heads, args.seq_len, args.base_frequency)
     elif args.positional_embedding_type == "head_rotary":
         return HeadRotaryWithCast(head_dim, args.seq_len)
     else:
@@ -276,7 +269,7 @@ class Transformer(nn.Module, PyTorchModelHubMixin):
         return self.output
 
 
-def create_params(args):
+def create_params(args, update_args=True):
     cfg = None
 
     if args.model.endswith(".json"):
@@ -287,6 +280,13 @@ def create_params(args):
         cfg = deepcopy(_MODEL_CONFIGS[args.model])
     else:
         raise ValueError("Pass a pre-defined open_lm model name or a json config")
+
+    if update_args:
+        args.model_norm = cfg.get("model_norm", args.model_norm)
+        args.qk_norm = cfg.get("qk_norm", args.qk_norm)
+        args.positional_embedding_type = cfg.get("positional_embedding_type", args.positional_embedding_type)
+        args.ffn_type = cfg.get("ffn_type", args.ffn_type)
+        args.base_frequency = cfg.get("base_frequency", args.base_frequency)
 
     # Note: here all the parameters should come from the config file
     # but for retro-compatibility, we add new model parameters to the args (with a default value that matches the old version)
@@ -305,8 +305,9 @@ def create_params(args):
         apply_qk_norm=cfg.get("qk_norm", args.qk_norm),
         positional_embedding_type=cfg.get("positional_embedding_type", args.positional_embedding_type),
         ffn_type=cfg.get("ffn_type", args.ffn_type),
+        base_frequency=cfg.get("base_frequency", args.base_frequency),
     )
 
 
-def create_model(args):
-    return Transformer(create_params(args))
+def create_model(args, update_args=True):
+    return Transformer(create_params(args, update_args=update_args))

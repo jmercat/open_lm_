@@ -30,7 +30,7 @@ from torch.distributed.fsdp import (
 from torch.distributed.fsdp.wrap import transformer_auto_wrap_policy
 
 from open_lm.model import Block
-from open_lm.losses import CrossEntropyLossWithZLoss
+from open_lm.losses import CrossEntropyLossWithZLoss, TimeWeightedCrossEntropyLoss, TimeWeightedCrossEntropyWithZLoss
 
 try:
     import wandb
@@ -528,6 +528,7 @@ def main(args):
             resume=None,
             config=vars(args),
         )
+        wandb.run.log_code(".")
         if args.debug:
             wandb.watch(model, log="all")
         wandb.save(params_file)
@@ -548,11 +549,24 @@ def main(args):
 
         return
 
-    loss = torch.nn.CrossEntropyLoss()
     if args.z_loss_coefficient != 0.0:
-        if is_master(args):
-            logging.info("Using CrossEntropyLossWithZLoss.")
-        loss = CrossEntropyLossWithZLoss(args.z_loss_coefficient)
+        if args.sequence_weight_loss_beta != 0.0:
+            if is_master(args):
+                logging.info("Using TimeWeightedCrossEntropyWithZLoss.")
+            loss = TimeWeightedCrossEntropyWithZLoss(args.seq_len, eps=args.z_loss_coefficient, beta=args.sequence_weight_loss_beta).to(device)
+        else:
+            if is_master(args):
+                logging.info("Using CrossEntropyLossWithZLoss.")
+            loss = CrossEntropyLossWithZLoss(args.z_loss_coefficient)
+    else:
+        if args.sequence_weight_loss_beta != 0.0:
+            if is_master(args):
+                logging.info("Using TimeWeightedCrossEntropyLoss.")
+            loss = TimeWeightedCrossEntropyLoss(args.seq_len, beta=args.sequence_weight_loss_beta).to(device)
+        else:
+            if is_master(args):
+                logging.info("Using CrossEntropyLoss.")
+            loss = torch.nn.CrossEntropyLoss()
 
     for epoch in range(start_epoch, args.epochs):
         if is_master(args):
@@ -592,6 +606,25 @@ def main(args):
         evaluation_loss = -1
         if "val" in data:
             evaluation_loss = evaluate(model, data, completed_epoch, args, writer)["loss"]
+
+        if args.wandb and is_master(args):
+            wandb.log({"epoch": completed_epoch})
+            try:
+                loss_state = [[t, w] for t, w in enumerate(loss.get_state())]
+                table = wandb.Table(data=loss_state, columns=["context_length", "weight"])
+                wandb.log(
+                    {
+                        "loss_state": wandb.plot.line(table, "context_length", "weight", 
+                                                      title="Loss weight vs context length"),
+                    }
+                )
+                import matplotlib.pyplot as plt
+                plt.plot([t for t, w in loss_state], [w for t, w in loss_state])
+                plt.xlabel("context length")
+                plt.ylabel("loss weight")
+                wandb.log({"loss_state_plot": wandb.Image(plt)})
+            except AttributeError:
+                pass
 
         # 613 - 610 at halfway
         # Saving checkpoints.
