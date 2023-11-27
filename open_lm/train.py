@@ -82,7 +82,7 @@ def sample_chunk(chunk, args):
     if chunk.shape[1] == args.seq_len + 1:
         start_idx = 0
     elif chunk.shape[1] > args.seq_len + 1:
-        start_idx = torch.randint(0, chunk.shape[1] - args.seq_len + 1, (1,)).item()
+        start_idx = torch.randint(0, chunk.shape[1] - args.seq_len, (1,)).item()
     else:
         raise Exception(f"Invalid sequence length: Sequence length {args.seq_len} > {chunk.shape[1]} Chunk size")
 
@@ -94,12 +94,6 @@ def sample_chunk(chunk, args):
         targets = replace_before_tok(targets, args.target_mask_left, -100)
     if args.target_mask_individual is not None:
         targets = replace_tok(targets, args.target_mask_individual, -100)
-
-    if inputs.shape[0] != targets.shape[0]:
-        print("Batch size mismatch, truncating batch!")
-        min_shape = min(inputs.shape[0], targets.shape[0])
-        inputs = inputs[:min_shape]
-        targets = targets[:min_shape]
 
     return inputs, targets
 

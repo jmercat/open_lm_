@@ -114,12 +114,16 @@ def load_model(args, model):
             sd = {k[len("module.") :]: v for k, v in sd.items()}
         # If it exists, attention bias is just a trick to make the model causal and not actually a learned parameter
         for k in list(sd.keys()):
-            if k.endswith("attention.bias"):
+            if k.endswith("attention.bias") or k.endswith("inv_freq"):
                 del sd[k]
         model.load_state_dict(sd, strict=args.load_strict)
         logging.info(f"=> resuming checkpoint '{args.resume}' (epoch {start_epoch})")
     else:
+        start_epoch = 0
         # loading a bare (model only) checkpoint for fine-tune or evaluation
+        for k in list(checkpoint.keys()):
+            if k.endswith("attention.bias") or k.endswith("inv_freq"):
+                del checkpoint[k]
         model.load_state_dict(checkpoint, strict=args.load_strict)
         logging.info(f"=> loaded checkpoint '{args.resume}' (epoch {start_epoch})")
     return start_epoch
@@ -589,7 +593,7 @@ def main(args):
             resume=None,
             config=vars(args),
         )
-        wandb.run.log_code(".")
+        wandb.run.log_code(".", include_fn=lambda path: path.endswith(".py") or "open_lm/launch_configs" in path or "open_lm/model_configs" in path)
         if args.debug:
             wandb.watch(model, log="all")
         wandb.save(params_file)
@@ -729,6 +733,14 @@ def main(args):
                                                       title="Loss weight vs context length"),
                     }
                 )
+                import matplotlib.pyplot as plt
+                plt.plot([t for t, _ in loss_state], [w for _, w in loss_state])
+                plt.xlim(0, args.seq_len)
+                plt.ylim(0, 3.0 / args.seq_len)
+                plt.xlabel("context length")
+                plt.ylabel("weight")
+                wandb.log({"weights_history": wandb.Image(plt)})
+                plt.clf()
             except AttributeError:
                 pass
 

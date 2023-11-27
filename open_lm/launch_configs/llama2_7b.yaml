@@ -1,0 +1,37 @@
+accum-freq: 8
+beta1: 0.9
+beta2: 0.95
+data-key: "json"
+dataset-resampled: True
+delete-previous-checkpoint: False
+# Total 25B * 64 = 1.6T tokens
+epochs: 100
+fsdp: True
+fsdp-limit-all-gathers: True
+grad-checkpointing: False
+grad-clip-norm: 1
+log-every-n-steps: 20
+model: "llama2_7b"
+name: "llama2_7b_no_weight"
+precision: "amp_bfloat16"
+report-to: "wandb"
+seed: 124
+train-data: "openlm_mix_tri_s3"
+train-data-mix-weights: "0.725::0.275"
+train-num-samples: 400_000_000
+wandb-project-name: "lm1"
+workers: 4
+
+# Some important parameters, double checked with Mitchell:
+batch-size: 16
+fsdp-amp: False
+fsdp-pure-bf16: True
+lr: 3e-4
+lr-cooldown-end: 1e-5
+warmup: 500
+wd: 0.1
+z-loss-coefficient: 1e-9
+sequence-weighted-loss-beta: 0.99
+pretrained: s3://tri-ml-datasets/openlm/checkpoints/llama2_7b.pt
+load-strict: False
+# resume: ./checkpoints/s3/tri-ml-sandbox-16011-us-east-1-datasets/sagemaker/achal.dave/openlm-p5/achal-dave-openlm-p5_7b_p5_2023-10-24-14-18-09-185/checkpoint/7b_p5/checkpoints/epoch_135.pt

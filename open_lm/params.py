@@ -690,6 +690,7 @@ def create_params(args, update_args=False):
         args.ffn_type = cfg.get("ffn_type", args.ffn_type)
         args.attention_type = cfg.get("attention_type", args.attention_type)
         args.positional_embedding_type = cfg.get("positional_embedding_type", args.positional_embedding_type)
+        args.base_frequency = cfg.get("base_frequency", args.base_frequency)
     return Params(
         dim=cfg["hidden_dim"],
         n_layers=cfg["n_layers"],

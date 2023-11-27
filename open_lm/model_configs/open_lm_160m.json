@@ -6,7 +6,9 @@
     "vocab_size": 50432,
     "post_embed_norm": false,
     "weight_tying": false,
+    "base_frequency": 500000,
     "qk_norm": false,
-    "model_norm": "gain_only_layer_norm",
-    "positional_embedding_type": "rotary"
+    "model_norm": "gain_only_lp_layer_norm",
+    "positional_embedding_type": "rotary",
+    "attention_type": "flash"
 }

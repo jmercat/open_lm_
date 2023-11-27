@@ -85,11 +85,11 @@ class TimeWeightedCrossEntropyLoss(CrossEntropyLoss):
         self.weights = self.beta * self.weights + (1 - self.beta) * weight_sequence.detach()
         self.weights = self.weights / self.weights.sum()
 
-        # Compute the loss with the new weights along the sequence dimension
-        positions[:, 0] = 1  # We still want to predict the first token
-        cross_entropy = torch.where(positions == 0, 0, cross_entropy)
-        loss = (cross_entropy.mean(0) * self.weights).sum()
-
+        # # Compute the loss with the new weights along the sequence dimension
+        # positions[:, 0] = 1  # We still want to predict the first token
+        # cross_entropy = torch.where(positions == 0, 0, cross_entropy)
+        # loss = (cross_entropy.mean(0) * self.weights).sum()
+        loss = cross_entropy.mean()
         return loss
 
     def get_state(self):

@@ -148,3 +148,4 @@ tests/assets/*
 .vscode/
 *.csv
 *.png
+secrets.env

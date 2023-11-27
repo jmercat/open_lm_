@@ -2,8 +2,11 @@
     "hidden_dim": 96,
     "n_layers": 12,
     "n_heads": 12,
-    "seq_len": 2048,
+    "seq_len": 512,
     "vocab_size": 50432,
     "post_embed_norm": false,
-    "weight_tying": false
+    "weight_tying": false,
+    "model_norm": "gain_only_lp_layer_norm",
+    "positional_embedding_type": "rotary",
+    "attention_type": "flash"
 }

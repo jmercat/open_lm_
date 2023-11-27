@@ -5,3 +5,6 @@ preproc_data
 logs
 wandb
 *.pt
+.pytest_cache
+.vscode
+.git
