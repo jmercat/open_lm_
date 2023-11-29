@@ -11,11 +11,10 @@ class CrossEntropyLossWithZLoss(CrossEntropyLoss):
         weight: Tensor = None,
         size_average=None,
         ignore_index: int = -100,
-        reduce=None,
         reduction: str = "mean",
         label_smoothing: float = 0,
     ) -> None:
-        super().__init__(weight, size_average, ignore_index, reduce, reduction, label_smoothing)
+        super().__init__(weight=weight, size_average=size_average, ignore_index=ignore_index, reduction=reduction, label_smoothing=label_smoothing)
         self.eps = eps
 
     def forward(self, input: Tensor, target: Tensor) -> Tensor:
@@ -85,11 +84,11 @@ class TimeWeightedCrossEntropyLoss(CrossEntropyLoss):
         self.weights = self.beta * self.weights + (1 - self.beta) * weight_sequence.detach()
         self.weights = self.weights / self.weights.sum()
 
-        # # Compute the loss with the new weights along the sequence dimension
-        # positions[:, 0] = 1  # We still want to predict the first token
-        # cross_entropy = torch.where(positions == 0, 0, cross_entropy)
-        # loss = (cross_entropy.mean(0) * self.weights).sum()
-        loss = cross_entropy.mean()
+        # Compute the loss with the new weights along the sequence dimension
+        positions[:, 0] = 1  # We still want to predict the first token
+        cross_entropy = torch.where(positions == 0, 0, cross_entropy)
+        loss = (cross_entropy.mean(0) * self.weights).sum()
+
         return loss
 
     def get_state(self):

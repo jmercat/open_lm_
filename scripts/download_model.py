@@ -34,7 +34,7 @@ def download_checkpoint():
 
     if not os.path.exists(args.output):
         os.makedirs(args.output)
-        
+
     print(f"Downloading checkpoint from {s3_path}")
     print(
         f"aws s3 sync {s3_path + '/checkpoints/'} {args.output} --exclude \"*\" --include \"epoch_{epoch}.pt\""

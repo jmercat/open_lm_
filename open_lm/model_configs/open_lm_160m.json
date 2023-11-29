@@ -10,5 +10,5 @@
     "qk_norm": false,
     "model_norm": "gain_only_lp_layer_norm",
     "positional_embedding_type": "rotary",
-    "attention_type": "flash"
+    "attention_type": "xformers"
 }

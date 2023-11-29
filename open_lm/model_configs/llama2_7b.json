@@ -2,7 +2,7 @@
     "hidden_dim": 4096,
     "n_layers": 32,
     "n_heads": 32,
-    "seq_len": 4096,
+    "seq_len": 2048,
     "vocab_size": 32000,
     "post_embed_norm": false,
     "weight_tying": false,
@@ -10,5 +10,5 @@
     "model_norm": "rms_norm",
     "positional_embedding_type": "llama_rotary",
     "ffn_type": "swiglu",
-    "attention_type": "flash"
+    "attention_type": "xformers"
 }
