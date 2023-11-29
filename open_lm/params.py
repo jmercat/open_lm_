@@ -469,9 +469,6 @@ def parse_args(args):
         choices=[True, False],
         help="Don't set device index from local rank (when CUDA_VISIBLE_DEVICES restricted to one per proc)."
     )
-    parser.add_argument(
-        "--seed", type=int, default=0, help="Default random seed."
-    )
     parser.add_argument("--seed", type=int, default=0, help="Default random seed.")
     parser.add_argument("--grad-clip-norm", type=float, default=None, help="Gradient clip.")
     parser.add_argument(
