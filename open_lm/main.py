@@ -1,3 +1,4 @@
+import atexit
 import glob
 import logging
 import os
@@ -8,10 +9,10 @@ import random
 from datetime import datetime
 import functools
 import numpy as np
-from functools import partial
 from pathlib import Path
 import json
 
+import fsspec
 import torch
 from torch import optim
 from torch.cuda.amp import GradScaler
@@ -56,6 +57,7 @@ from open_lm.file_utils import (
     start_sync_process,
     remote_sync,
     get_string_for_epoch,
+    terminate_sync_process,
 )
 
 
@@ -73,26 +75,14 @@ def natural_key(string_):
     return [int(s) if s.isdigit() else s for s in re.split(r"(\d+)", string_.lower())]
 
 
-def get_latest_checkpoint(path: str, remote: bool):
-    # as writen, this glob recurses, so can pick up checkpoints across multiple sub-folders
-    if remote:
-        result = subprocess.run(
-            ["aws", "s3", "ls", path + "/"],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-        )
-        print(result)
-        if result.returncode == 1:
-            return None
-        checkpoints = [
-            os.path.join(path, x.split(" ")[-1])
-            for x in result.stdout.decode().split("\n")[:-1]
-        ]
-    else:
-        checkpoints = glob.glob(path + "**/epoch_*.pt", recursive=True)
+def get_latest_checkpoint(path: str):
+    is_s3 = path.startswith("s3")
+    fs, root_path = fsspec.core.url_to_fs(path)
+    checkpoints = fs.glob(os.path.join(root_path, "**/epoch_*.pt"))
     if checkpoints:
         checkpoints = sorted(checkpoints, key=natural_key)
-        return checkpoints[-1]
+        return f"s3://{checkpoints[-1]}" if is_s3 else checkpoints[-1]
+
     return None
 
 
@@ -113,15 +103,17 @@ def load_model(args, model):
         # resuming a train checkpoint w/ epoch and optimizer state
         start_epoch = checkpoint["epoch"]
         sd = checkpoint["state_dict"]
+        global_step = checkpoint["step"]
         if next(iter(sd.items()))[0].startswith("module"):
             sd = {k[len("module.") :]: v for k, v in sd.items()}
         model.load_state_dict(sd)
         logging.info(f"=> resuming checkpoint '{args.resume}' (epoch {start_epoch})")
     else:
         # loading a bare (model only) checkpoint for fine-tune or evaluation
+        start_epoch, global_step = 0, 0
         model.load_state_dict(checkpoint)
         logging.info(f"=> loaded checkpoint '{args.resume}' (epoch {start_epoch})")
-    return start_epoch
+    return start_epoch, global_step
 
 
 def load_optimizer(args, model, optimizer, scaler):
@@ -134,9 +126,7 @@ def load_optimizer(args, model, optimizer, scaler):
         if optimizer is not None:
             osd = checkpoint["optimizer"]
             if args.fsdp:
-                osd = FSDP.optim_state_dict_to_load(
-                    model=model, optim=optimizer, optim_state_dict=osd
-                )
+                osd = FSDP.optim_state_dict_to_load(model=model, optim=optimizer, optim_state_dict=osd)
             optimizer.load_state_dict(osd)
             logging.info(f"=> resuming optimizer")
         if scaler is not None and "scaler" in checkpoint:
@@ -150,9 +140,7 @@ def load_data_chunks(args):
     if "next_chunk" in checkpoint and "samples_seen" in checkpoint:
         return checkpoint["next_chunk"], checkpoint["samples_seen"]
     else:
-        logging.info(
-            f"=> WARNING: tried to resume a checkpoint without data chunk info. Assuming next_chunk = 0."
-        )
+        logging.info(f"=> WARNING: tried to resume a checkpoint without data chunk info. Assuming next_chunk = 0.")
         return 0, 0
 
 
@@ -163,6 +151,8 @@ def save_checkpoint(
     scaler,
     completed_epoch,
     evaluation_loss,
+    step,
+    is_final_checkpoint,
     next_chunk=None,
     samples_seen=None,
 ):
@@ -186,6 +176,9 @@ def save_checkpoint(
         if samples_seen is not None:
             checkpoint_dict_model["samples_seen"] = samples_seen
 
+        if step is not None:
+            checkpoint_dict_model["step"] = step
+
         checkpoint_dict_opt = {
             "epoch": completed_epoch,
             "name": args.name,
@@ -195,8 +188,17 @@ def save_checkpoint(
         if scaler is not None:
             checkpoint_dict_opt["scaler"] = scaler.state_dict()
 
-        if completed_epoch == args.epochs or (
-            args.save_frequency > 0 and (completed_epoch % args.save_frequency) == 0
+        checkpoint_dict_stats = {
+            "epoch": completed_epoch,
+            "name": args.name,
+            "is_final_checkpoint": is_final_checkpoint,
+            "evaluation_loss": evaluation_loss,
+        }
+
+        if (
+            completed_epoch == args.epochs
+            or is_final_checkpoint
+            or (args.save_frequency > 0 and (completed_epoch % args.save_frequency) == 0)
         ):
             torch.save(
                 checkpoint_dict_model,
@@ -206,16 +208,19 @@ def save_checkpoint(
                 checkpoint_dict_opt,
                 os.path.join(args.checkpoint_path, f"optimizer_{completed_epoch}.pt"),
             )
+            torch.save(
+                checkpoint_dict_stats,
+                os.path.join(args.checkpoint_path, f"stats_{completed_epoch}.pt"),
+            )
 
         if args.delete_previous_checkpoint:
-            previous_checkpoint = os.path.join(
-                args.checkpoint_path, f"epoch_{completed_epoch - 1}.pt"
-            )
+            previous_checkpoint = os.path.join(args.checkpoint_path, f"epoch_{completed_epoch - 1}.pt")
             if os.path.exists(previous_checkpoint):
                 os.remove(previous_checkpoint)
-            previous_checkpoint = os.path.join(
-                args.checkpoint_path, f"optimizer_{completed_epoch - 1}.pt"
-            )
+            previous_checkpoint = os.path.join(args.checkpoint_path, f"optimizer_{completed_epoch - 1}.pt")
+            if os.path.exists(previous_checkpoint):
+                os.remove(previous_checkpoint)
+            previous_checkpoint = os.path.join(args.checkpoint_path, f"stats_{completed_epoch - 1}.pt")
             if os.path.exists(previous_checkpoint):
                 os.remove(previous_checkpoint)
 
@@ -234,14 +239,25 @@ def main(args):
     # fully initialize distributed device environment
     device = init_distributed_device(args)
 
+    if args.hf_model is not None and args.hf_seq_len is None:
+        print("If passing --hf-model, must also pass --hf-seq-len to be used for training/fine-tuning.")
+        return -1
+
+    if args.hf_model is not None and args.fsdp and args.hf_fsdp_block is None:
+        print("If passing --hf-model and --fsdp, must also pass --hf-fspd-block.")
+        return -1
+
     # get the name of the experiments
     if args.name is None:
         # sanitize model name for filesystem / uri use, easier if we don't use / in name as a rule?
         model_name_safe = None
-        if Path(args.model).is_file():
-            model_name_safe = Path(args.model).stem.replace("/", "-")
+        if args.hf_model is not None:
+            model_name_safe = args.hf_model.replace("/", "-")
         else:
-            model_name_safe = args.model.replace("/", "-")
+            if Path(args.model).is_file():
+                model_name_safe = Path(args.model).stem.replace("/", "-")
+            else:
+                model_name_safe = args.model.replace("/", "-")
 
         date_str = datetime.now().strftime("%Y_%m_%d-%H_%M_%S")
         if args.distributed:
@@ -264,10 +280,7 @@ def main(args):
         log_filename = f"out-{args.rank}" if args.log_local else "out.log"
         args.log_path = os.path.join(log_base_path, log_filename)
         if os.path.exists(args.log_path) and not resume_latest:
-            print(
-                "Error. Experiment already exists. Use --name {} to specify a new experiment."
-            )
-            return -1
+            raise ValueError(f"Experiment {args.log_path} already exists. Use --name to specify a new experiment.")
 
     # Setup text logger
     args.log_level = logging.DEBUG if args.debug else logging.INFO
@@ -278,9 +291,7 @@ def main(args):
     args.tensorboard = "tensorboard" in args.report_to or "all" in args.report_to
     args.checkpoint_path = os.path.join(log_base_path, "checkpoints")
     if is_master(args):
-        args.tensorboard_path = (
-            os.path.join(log_base_path, "tensorboard") if args.tensorboard else ""
-        )
+        args.tensorboard_path = os.path.join(log_base_path, "tensorboard") if args.tensorboard else ""
         for dirname in [args.tensorboard_path, args.checkpoint_path]:
             if dirname:
                 os.makedirs(dirname, exist_ok=True)
@@ -294,13 +305,9 @@ def main(args):
         if args.remote_sync is not None:
             checkpoint_path = os.path.join(args.remote_sync, args.name, "checkpoints")
             if args.save_most_recent:
-                print(
-                    "Error. Cannot use save-most-recent with remote_sync and resume latest."
-                )
-                return -1
+                raise ValueError("Cannot use save-most-recent with remote_sync and resume latest.")
             if args.remote_sync_protocol != "s3":
-                print("Error. Sync protocol not supported when using resume latest.")
-                return -1
+                raise ValueError("Sync protocol not supported when using resume latest.")
         if is_master(args):
             # Checking for existing checkpoint via master rank only. It is possible for
             # different rank processes to see different files if a shared file-system is under
@@ -313,9 +320,7 @@ def main(args):
                     resume_from = None
             else:
                 # otherwise, list checkpoint dir contents and pick the newest checkpoint
-                resume_from = get_latest_checkpoint(
-                    checkpoint_path, remote=args.remote_sync is not None
-                )
+                resume_from = get_latest_checkpoint(checkpoint_path)
             if resume_from:
                 logging.info(f"Found latest resume checkpoint at {resume_from}.")
             else:
@@ -340,8 +345,7 @@ def main(args):
         if result:
             logging.info("remote sync successful.")
         else:
-            logging.info("Error: remote sync failed. Exiting.")
-            return -1
+            raise ValueError("Remote sync failed.")
         # if all looks good, start a process to do this every args.remote_sync_frequency seconds
         remote_sync_process = start_sync_process(
             args.remote_sync_frequency,
@@ -350,6 +354,9 @@ def main(args):
             args.remote_sync_protocol,
         )
         remote_sync_process.start()
+
+        # make sure that if open_lm throws the remote process is still killed to prevent hanging
+        atexit.register(terminate_sync_process, p=remote_sync_process)
 
     if args.precision == "fp16":
         logging.warning(
@@ -366,11 +373,20 @@ def main(args):
         logging.info(f"Running with a single process. Device {args.device}.")
 
     random_seed(args.seed, 0)
-    model = create_model(args)
+
+    model = None
+    if args.hf_model is not None:
+        model = create_wrapped_hf_model(args)
+    else:
+        model = create_model(args)
+
     args.vocab_size = model.vocab_size
     args.seq_len = model.seq_len
     if args.train_num_samples is not None:
         args.train_num_samples //= args.seq_len
+    if args.val_num_samples is not None:
+        args.val_num_samples //= args.seq_len
+
     model = model.to(device)
 
     random_seed(args.seed, args.rank)
@@ -379,7 +395,7 @@ def main(args):
         model.set_grad_checkpointing()
 
     if is_master(args):
-        logging.info("Model:")
+        logging.info(f"Model (has {sum(p.numel() for p in model.parameters() if p.requires_grad)} parameters):")
         logging.info(f"{str(model)}")
         logging.info("Params:")
         params_file = os.path.join(args.logs, args.name, "params.txt")
@@ -390,16 +406,16 @@ def main(args):
                 f.write(f"{name}: {val}\n")
 
     # optionally resume model from a checkpoint
-    start_epoch = 0
+    start_epoch, global_step = 0, 0
     if args.resume is not None:
-        start_epoch = load_model(args, model)
+        start_epoch, global_step = load_model(args, model)
     elif args.pretrained is not None:
         print("=> loading from a pre-trained model.")
         args.resume = args.pretrained
-        ep = load_model(args, model)
+        _epoch, _step = load_model(args, model)
         # this flag continues training from the pre-trained model.
         if args.load_pretrained_state:
-            start_epoch = ep
+            start_epoch, global_step = _epoch, _step
         else:
             args.resume = None
     elif args.average is not None:
@@ -410,25 +426,16 @@ def main(args):
             " with coefficients: ",
             args.average_coefficients,
         )
-        assert (
-            num_models_to_average > 1
-        ), "num_models_to_average must be > 1 - else use --pretrained"
+        assert num_models_to_average > 1, "num_models_to_average must be > 1 - else use --pretrained"
         if args.average_coefficients is None:
-            args.average_coefficients = [
-                1.0 / num_models_to_average
-            ] * num_models_to_average
+            args.average_coefficients = [1.0 / num_models_to_average] * num_models_to_average
         else:
             assert len(args.average_coefficients) == num_models_to_average
-        state_dict = {
-            k: v * args.average_coefficients[0]
-            for k, v in get_state_dict(args.average[0]).items()
-        }
+        state_dict = {k: v * args.average_coefficients[0] for k, v in get_state_dict(args.average[0]).items()}
         for i in range(1, num_models_to_average):
             state_dict_i = get_state_dict(args.average[i])
             for k in state_dict:
-                state_dict[k] = (
-                    state_dict[k] + state_dict_i[k] * args.average_coefficients[i]
-                )
+                state_dict[k] = state_dict[k] + state_dict_i[k] * args.average_coefficients[i]
         model.load_state_dict(state_dict)
 
     # Add data chunk when resuming (only for dataset without resampling)
@@ -436,22 +443,30 @@ def main(args):
     samples_seen = 0
     if args.resume is not None and args.dataset_manifest is not None:
         next_chunk, samples_seen = load_data_chunks(args)
-        if (
-            samples_seen >= args.train_num_samples * args.epochs
-            and args.accurate_total_tokens
-        ):
-            raise RuntimeError(
-                "Loaded a checkpoint which has already seen the desired number of tokens."
-            )
+        if samples_seen >= args.train_num_samples * args.epochs and args.accurate_total_tokens:
+            raise RuntimeError("Loaded a checkpoint which has already seen the desired number of tokens.")
 
     if args.distributed:
         if args.fsdp:
+            transformer_layer_cls = None
+
+            if args.hf_model is not None:
+                # retrive the user specified block class for fsdp
+                for _, target_cls in model.named_modules():
+                    if args.hf_fsdp_block in type(target_cls).__name__:
+                        transformer_layer_cls = {type(target_cls)}
+                        break
+
+                if transformer_layer_cls is None:
+                    print(f"--hf-fsdp-block {args.hf_fsdp_block} not found in --hf-model {args.hf_model}")
+                    return -1
+
+            else:
+                transformer_layer_cls = {Block}
             # from https://pytorch.org/blog/efficient-large-scale-training-with-pytorch/
             transformer_auto_wrapper_policy = functools.partial(
                 transformer_auto_wrap_policy,
-                transformer_layer_cls={
-                    Block,
-                },
+                transformer_layer_cls=transformer_layer_cls,
             )
             # tries to follow gopher...
             mp_policy = None
@@ -472,9 +487,7 @@ def main(args):
                 )
 
             if args.rank == 0:
-                print(
-                    f"Before FSDP parameter num: {sum(p.numel() for p in model.parameters())}"
-                )
+                print(f"Before FSDP parameter num: {sum(p.numel() for p in model.parameters())}")
                 print(f"Before FSDP {torch.cuda.memory_allocated()/1024**3:.3} GB")
 
             fsdp_kwargs = {}
@@ -501,26 +514,20 @@ def main(args):
                 **fsdp_kwargs,
             )
 
-            print(
-                f"After FSDP parameter num: {sum(p.numel() for p in model.parameters())} on rank {args.rank}"
-            )
-            print(
-                f"After FSDP {torch.cuda.memory_allocated()/1024**3:.3} GB on rank {args.rank}"
-            )
+            print(f"After FSDP parameter num: {sum(p.numel() for p in model.parameters())} on rank {args.rank}")
+            print(f"After FSDP {torch.cuda.memory_allocated()/1024**3:.3} GB on rank {args.rank}")
         else:
             ddp_args = {}
             if args.ddp_static_graph:
                 # this doesn't exist in older PyTorch, arg only added if enabled
                 ddp_args["static_graph"] = True
-            model = torch.nn.parallel.DistributedDataParallel(
-                model, device_ids=[device], **ddp_args
-            )
+            model = torch.nn.parallel.DistributedDataParallel(model, device_ids=[device], **ddp_args)
 
     # create optimizer and scaler
     optimizer = None
     scaler = None
 
-    if args.train_data or (args.dataset_manifest is not None):
+    if args.train_data or args.dataset_type == "synthetic" or args.dataset_manifest is not None:
         named_parameters = list(model.named_parameters())
         no_decay_params = []  # to be potentially used later
         params = [p for n, p in named_parameters if p.requires_grad]
@@ -554,9 +561,17 @@ def main(args):
         skip_train=args.dataset_manifest is not None,
     )
 
+    if args.target_mask_left is not None and args.target_mask_individual == args.target_mask_left:
+        logging.error(f"--target-mask-left and --target-mask-individual set to same value of {args.target_mask_left}.")
+        exit(1)
+
     if args.target_mask_left is not None:
         # tokens handled with same modulo in dataloading
         args.target_mask_left = proc_token(args.target_mask_left, args.vocab_size)
+
+    if args.target_mask_individual is not None:
+        # tokens handled with same modulo in dataloading
+        args.target_mask_individual = proc_token(args.target_mask_individual, args.vocab_size)
 
     if args.torchcompile:
         logging.info("Compiling model...")
@@ -566,9 +581,7 @@ def main(args):
     scheduler = None
     if "train" in data and optimizer is not None:
         if args.dataset_manifest is not None:
-            total_steps = (args.train_num_samples * args.epochs) // (
-                args.batch_size * args.world_size
-            )
+            total_steps = (args.train_num_samples * args.epochs) // (args.batch_size * args.world_size)
         else:
             total_steps = (data["train"].dataloader.num_batches) * args.epochs
 
@@ -612,15 +625,15 @@ def main(args):
         logging.debug("Finished loading wandb.")
 
     if "train" not in data:
-        checkpoint_root = Path(args.resume).parent
+        checkpoint_root = os.path.dirname(args.resume)
 
         metrics = evaluate(model, data, start_epoch, args, writer)
         metrics["checkpoint_path"] = args.resume
         metrics["val_data"] = args.val_data
-        metrics["model"] = args.model
+        metrics["model"] = args.hf_model if args.hf_model else args.model
 
         if is_master(args):
-            with open(os.path.join(checkpoint_root, "results.jsonl"), "a+") as f:
+            with fsspec.open(os.path.join(checkpoint_root, "results.jsonl"), "a") as f:
                 f.write(json.dumps(metrics))
                 f.write("\n")
 
@@ -638,9 +651,11 @@ def main(args):
 
         final_epoch = False
         if args.dataset_manifest is not None:
-            assert (
-                not args.dataset_resampled
-            ), "dataset_manifest and dataset_resampled are mutually exclusive"
+            assert not args.dataset_resampled, "dataset_manifest and dataset_resampled are mutually exclusive"
+            assert not (
+                args.no_skip_tokens ^ args.accurate_total_tokens
+            ), "either both or none of --no-skip-tokens / --accurate-total-tokens should be specified"
+
             (
                 train_data_string_per_source,
                 num_samples_per_source,
@@ -660,24 +675,17 @@ def main(args):
             total_samples = args.epochs * args.train_num_samples
             remaining_samples = total_samples - samples_seen
             if args.no_skip_tokens:
-                if (
-                    remaining_samples < sum(num_samples_per_source)
-                    and args.accurate_total_tokens
-                ):
+                if remaining_samples < sum(num_samples_per_source) and args.accurate_total_tokens:
                     remaining_samples_per_source = [
                         int(
                             np.ceil(
-                                args.train_data_mix_weights[i]
-                                * remaining_samples
-                                / sum(args.train_data_mix_weights)
+                                args.train_data_mix_weights[i] * remaining_samples / sum(args.train_data_mix_weights)
                             )
                         )
                         for i in range(len(args.train_data_mix_weights))
                     ]
                     chosen_num_samples = remaining_samples_per_source
-                    logging.info(
-                        "Model has seen the desired number of tokens. Running one final epoch."
-                    )
+                    logging.info("Model has seen the desired number of tokens. Running one final epoch.")
                     final_epoch = True
                 else:
                     chosen_num_samples = num_samples_per_source
@@ -685,47 +693,50 @@ def main(args):
                 chosen_num_samples = None
 
             data["train"] = get_wds_dataset(
-                args, True, epoch, force_num_samples=chosen_num_samples, data_key=args.data_key,
-            )                
+                args,
+                True,
+                epoch,
+                force_num_samples=chosen_num_samples,
+                data_key=args.data_key,
+            )
 
-        try:
-            prev_step = int(optimizer.state_dict()["state"][0]["step"].item())
-        except KeyError:
-            prev_step = 0
+        prev_step = global_step
 
         if args.distributed:
             dist.barrier()
 
-        success = train_one_epoch(
+        success, global_step = train_one_epoch(
             model,
             data,
             loss,
-            epoch,
-            optimizer,
-            scaler,
-            scheduler,
-            args,
+            epoch=epoch,
+            step=global_step,
+            optimizer=optimizer,
+            scaler=scaler,
+            scheduler=scheduler,
+            total_steps=total_steps,
+            args=args,
             tb_writer=writer,
         )
 
         if args.distributed:
             dist.barrier()
 
-        steps_done_epoch = int(optimizer.state_dict()["state"][0]["step"].item()) - prev_step
+        steps_done_epoch = global_step - prev_step
         samples_seen = samples_seen + steps_done_epoch * args.batch_size * args.world_size
 
         if not success:
-            logging.info(f"Training exiting due to NaN value")
+            logging.info("Training exiting due to NaN value")
             break
 
         completed_epoch = epoch + 1
         evaluation_loss = -1
-        if "val" in data:
-            evaluation_loss = evaluate(model, data, completed_epoch, args, writer)[
-                "loss"
-            ]
+        if "val" in data and (
+            (completed_epoch % args.val_frequency == 0) or (completed_epoch == args.epochs) or final_epoch
+        ):
+            # validate based on frequency and always validate the last checkpoint
+            evaluation_loss = evaluate(model, data, completed_epoch, args, writer)["loss"]
 
-        # 613 - 610 at halfway
         # Saving checkpoints.
         save_checkpoint(
             args,
@@ -734,12 +745,14 @@ def main(args):
             scaler,
             completed_epoch,
             evaluation_loss,
+            step=global_step,
+            is_final_checkpoint=final_epoch or (completed_epoch == args.epochs),
             next_chunk=next_chunk if args.dataset_manifest is not None else None,
             samples_seen=samples_seen if args.dataset_manifest is not None else None,
         )
 
         if final_epoch:
-            logging.info("Ending training due to data exhaustion.")
+            logging.info("Ending training early as enough tokens seen with sampled shards.")
             break
 
     if args.wandb and is_master(args):
@@ -748,7 +761,7 @@ def main(args):
     # run a final sync.
     if remote_sync_process is not None:
         logging.info("Final remote sync.")
-        remote_sync_process.terminate()
+        terminate_sync_process(remote_sync_process)
         result = remote_sync(
             os.path.join(args.logs, args.name),
             os.path.join(args.remote_sync, args.name),
@@ -765,17 +778,13 @@ def copy_codebase(args):
 
     new_code_path = os.path.join(args.logs, args.name, "code")
     if os.path.exists(new_code_path):
-        print(
-            f"Error. Experiment already exists at {new_code_path}. Use --name to specify a new experiment."
-        )
+        print(f"Error. Experiment already exists at {new_code_path}. Use --name to specify a new experiment.")
         return -1
     print(f"Copying codebase to {new_code_path}")
     current_code_path = os.path.realpath(__file__)
     for _ in range(3):
         current_code_path = os.path.dirname(current_code_path)
-    copytree(
-        current_code_path, new_code_path, ignore=ignore_patterns("log", "logs", "wandb")
-    )
+    copytree(current_code_path, new_code_path, ignore=ignore_patterns("log", "logs", "wandb"))
     print("Done copying code.")
     return 1
 

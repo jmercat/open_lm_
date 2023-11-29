@@ -8,6 +8,7 @@ from dataclasses import dataclass
 import torch
 from torch import nn
 from torch.utils.checkpoint import checkpoint
+from torch.nn import functional as F
 
 import xformers.ops as xops
 
@@ -52,10 +53,7 @@ def _rescan_model_configs(model_config_paths=None):
             model_cfg = json.load(f)
             _MODEL_CONFIGS[cf.stem] = model_cfg
 
-    _MODEL_CONFIGS = {
-        k: v
-        for k, v in sorted(_MODEL_CONFIGS.items(), key=lambda x: _natural_key(x[0]))
-    }
+    _MODEL_CONFIGS = {k: v for k, v in sorted(_MODEL_CONFIGS.items(), key=lambda x: _natural_key(x[0]))}
 
 
 _rescan_model_configs()  # initial populate of model config registry
@@ -86,6 +84,13 @@ def xformers_attn(queries, keys, values, is_causal):
     return xops.memory_efficient_attention(queries, keys, values, attn_bias=mask)
 
 
+def torch_attn(queries, keys, values, is_causal):
+    # Need to call contiguous in torch >=2.1, otherwise later calls to .view() fail.
+    # Possibly related: https://github.com/pytorch/pytorch/issues/110213 - behavior of scaled_dot_product_attention
+    # changed between 2.0 and 2.1
+    return F.scaled_dot_product_attention(queries, keys, values, is_causal=is_causal).contiguous()
+
+
 def get_pos_embed(args: Params):
     head_dim = args.dim // args.n_heads
     if args.positional_embedding_type == "rotary":
@@ -95,9 +100,8 @@ def get_pos_embed(args: Params):
     elif args.positional_embedding_type == "head_rotary":
         return HeadRotaryWithCast(head_dim, args.seq_len)
     else:
-        raise RuntimeError(
-            f"Unknown positional embedding type {args.positional_embedding_type}"
-        )
+        raise RuntimeError(f"Unknown positional embedding type {args.positional_embedding_type}")
+
 
 class CustomAttn(nn.Module):
     def __init__(self, layer_id, args: Params):
@@ -107,7 +111,7 @@ class CustomAttn(nn.Module):
         self.in_proj = nn.Linear(args.dim, 3 * args.n_heads * self.head_dim, bias=False)
         self.out_proj = nn.Linear(args.n_heads * self.head_dim, args.dim, bias=False)
         self.pos_embed = get_pos_embed(args)
-        self.attn_fn = xformers_attn
+        self.attn_fn = xformers_attn if torch.cuda.is_available() else torch_attn
         self.apply_qk_norm = args.apply_qk_norm
 
         # initialize weights by trunc_normal(1/sqrt(fan_in))
@@ -115,9 +119,7 @@ class CustomAttn(nn.Module):
         torch.nn.init.trunc_normal_(self.in_proj.weight, std=std, a=-3 * std, b=3 * std)
         # scale init by depth as in https://arxiv.org/abs/1908.11365 -- worked slightly better.
         std = std / math.sqrt(2 * (layer_id + 1))
-        torch.nn.init.trunc_normal_(
-            self.out_proj.weight, std=std, a=-3 * std, b=3 * std
-        )
+        torch.nn.init.trunc_normal_(self.out_proj.weight, std=std, a=-3 * std, b=3 * std)
 
         # initialize norm layers for queries and keys if needed
         self.q_norm = (
@@ -174,9 +176,7 @@ class Block(nn.Module):
             hidden_dim = args.dim * 4
             self._ff_w1 = nn.Linear(args.dim, hidden_dim, bias=False)
             self._ff_w2 = nn.Linear(hidden_dim, args.dim, bias=False)
-            self.feed_forward = nn.Sequential(
-                self._ff_w1, nn.GELU(approximate="none"), self._ff_w2
-            )
+            self.feed_forward = nn.Sequential(self._ff_w1, nn.GELU(approximate="none"), self._ff_w2)
         self.layer_id = layer_id
         self.attention_norm = args.norm_type(
             args.dim,
@@ -191,33 +191,18 @@ class Block(nn.Module):
         if args.ffn_type == "swiglu":
             # initialize weights trunc_normal(1/sqrt(fan_in))
             std = 1.0 / math.sqrt(args.dim)
-            torch.nn.init.trunc_normal_(
-                self.feed_forward.w12.weight, std=std, a=-3 * std, b=3 * std
-            )
+            torch.nn.init.trunc_normal_(self.feed_forward.w12.weight, std=std, a=-3 * std, b=3 * std)
             # scale init by depth as in https://arxiv.org/abs/1908.11365 -- worked slightly better.
             std = 1.0 / math.sqrt(hidden_dim)
             std = std / math.sqrt(2 * (layer_id + 1))
-            torch.nn.init.trunc_normal_(
-                self.feed_forward.w3.weight, std=std, a=-3 * std, b=3 * std
-            )
+            torch.nn.init.trunc_normal_(self.feed_forward.w3.weight, std=std, a=-3 * std, b=3 * std)
         elif args.ffn_type == "gelu":
             std = 1.0 / math.sqrt(args.dim)
-            torch.nn.init.trunc_normal_(
-                self._ff_w1.weight, std=std, a=-3 * std, b=3 * std
-            )
+            torch.nn.init.trunc_normal_(self._ff_w1.weight, std=std, a=-3 * std, b=3 * std)
 
             std = 1.0 / math.sqrt(hidden_dim)
             std = std / math.sqrt(2 * (layer_id + 1))
-            torch.nn.init.trunc_normal_(
-                self._ff_w2.weight, std=std, a=-3 * std, b=3 * std
-            )
-            torch.nn.init.zeros_(self._ff_w1.bias)
-            torch.nn.init.zeros_(self._ff_w2.bias)
-            # Following mosaic, which sets the second linear layer to have _is_residual=True, and
-            # init_div_is_residual=True. See
-            # https://github.com/mosaicml/llm-foundry/blob/bdac4c719ce331c90f512e11207a97a2d67b4c20/llmfoundry/models/utils/param_init_fns.py#L56
-            with torch.no_grad():
-                self._ff_w2.weight.div_(math.sqrt(2 * args.n_layers))
+            torch.nn.init.trunc_normal_(self._ff_w2.weight, std=std, a=-3 * std, b=3 * std)
 
     def forward(self, x):
         h = x + self.attention(self.attention_norm(x), is_causal=True)
@@ -264,9 +249,7 @@ class Transformer(nn.Module, PyTorchModelHubMixin):
         # for the embed layer (from RWKV paper) but this was better.
         std = 1.0 / math.sqrt(params.dim)
         torch.nn.init.trunc_normal_(self.output.weight, std=std, a=-3 * std, b=3 * std)
-        torch.nn.init.trunc_normal_(
-            self.tok_embeddings.weight, std=std, a=-3 * std, b=3 * std
-        )
+        torch.nn.init.trunc_normal_(self.tok_embeddings.weight, std=std, a=-3 * std, b=3 * std)
 
     @torch.jit.ignore
     def set_grad_checkpointing(self, enable=True):
@@ -306,7 +289,7 @@ def create_params(args):
     else:
         raise ValueError("Pass a pre-defined open_lm model name or a json config")
 
-    # Note: here all the parameters should come from the config file 
+    # Note: here all the parameters should come from the config file
     # but for retro-compatibility, we add new model parameters to the args (with a default value that matches the old version)
     # These args are managed separately by the argparser
     # If a parameter is in the model config, regardless of the args, we use the config parameters

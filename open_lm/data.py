@@ -38,7 +38,7 @@ from webdataset.mix import RandomMix
 
 def proc_token(x, vocab_size):
     if type(x) is int:
-        return x % vocab_size
+        return x % vocab_size if x < 0 else x
 
     # FIXME: currently assuming that if not an int 0 is an appropriate token.
     # probably want to throw an error here instead. leaving as 0 for now for
@@ -50,8 +50,8 @@ def preprocess_txt(text, vocab_size):
     return [proc_token(x, vocab_size) for x in ast.literal_eval(text.decode())]
 
 
+# Decoding done in webdataset
 def preprocess_json(text, vocab_size):
-    text = json.loads(text.decode())
     text = [proc_token(x, vocab_size) for x in text]
     return text
 
@@ -80,17 +80,18 @@ class DataInfo:
             self.sampler.set_epoch(epoch)
 
 
-# class RandomMix_(RandomMix):
-#     def __init__(self, datasets, probs=None, longest=False):
-#         super().__init__(datasets, probs=probs, longest=longest)
+class SyntheticDataset(Dataset):
+    def __init__(self, seq_len, vocab_size, dataset_size=100):
+        self.vocab_size = vocab_size
+        self.seq_len = seq_len
+        self.dataset_size = dataset_size
 
-#     def with_epoch(self, nsamples=-1, nbatches=-1):
-#         """Change the epoch to return the given number of samples/batches.
+    def __len__(self):
+        return self.dataset_size
 
-#         The two arguments mean the same thing."""
-#         self.repetitions = sys.maxsize
-#         self.nsamples = max(nsamples, nbatches)
-#         return self
+    def __getitem__(self, idx):
+        generator = torch.Generator().manual_seed(idx)
+        return ((torch.rand(self.seq_len + 1, generator=generator) * self.vocab_size).long(),)
 
 
 def expand_urls(urls, weights=None):
@@ -144,9 +145,7 @@ def log_and_continue(exn):
     return True
 
 
-def group_by_keys_nothrow(
-    data, keys=base_plus_ext, lcase=True, suffixes=None, handler=None
-):
+def group_by_keys_nothrow(data, keys=base_plus_ext, lcase=True, suffixes=None, handler=None):
     """Return function over iterator that groups key, value pairs into samples.
 
     :param keys: function that splits the key into key and extension (base_plus_ext)
@@ -164,11 +163,7 @@ def group_by_keys_nothrow(
         # FIXME webdataset version throws if suffix in current_sample, but we have a potential for
         #  this happening in the current LAION400m dataset if a tar ends with same prefix as the next
         #  begins, rare, but can happen since prefix aren't unique across tar files in that dataset
-        if (
-            current_sample is None
-            or prefix != current_sample["__key__"]
-            or suffix in current_sample
-        ):
+        if current_sample is None or prefix != current_sample["__key__"] or suffix in current_sample:
             if valid_sample(current_sample):
                 yield current_sample
             current_sample = dict(__key__=prefix, __url__=filesample["__url__"])
@@ -290,9 +285,7 @@ class ResampledShards2(IterableDataset):
             if self.weights is None:
                 yield dict(url=self.rng.choice(self.urls))
             else:
-                yield dict(
-                    url=self.rng.choices(self.urls, weights=self.weights, k=1)[0]
-                )
+                yield dict(url=self.rng.choices(self.urls, weights=self.weights, k=1)[0])
 
 
 def pad_seqlen(seq_len, x):
@@ -327,6 +320,7 @@ def get_wds_dataset(
 
     datasets = []
     all_num_samples = []
+    shared_epoch = SharedEpoch(epoch=epoch)  # create a shared epoch store to sync epoch to dataloader worker proc
     for ii, input_shards in enumerate(input_shards_):
         resampled = getattr(args, "dataset_resampled", False) and is_train
 
@@ -337,9 +331,7 @@ def get_wds_dataset(
                     num_samples = force_num_samples[ii]
                 else:
                     if args.train_data_mix_weights is not None:
-                        num_samples = int(
-                            args.train_num_samples * args.train_data_mix_weights[ii]
-                        )
+                        num_samples = int(args.train_num_samples * args.train_data_mix_weights[ii])
                     else:
                         num_samples = args.train_num_samples // len(input_shards_)
             else:
@@ -352,10 +344,6 @@ def get_wds_dataset(
         else:
             # Eval will just exhaust the iterator if the size is not specified.
             num_samples = args.val_num_samples or 0
-
-        shared_epoch = SharedEpoch(
-            epoch=epoch
-        )  # create a shared epoch store to sync epoch to dataloader worker proc
 
         if resampled:
             pipeline = [
@@ -379,9 +367,7 @@ def get_wds_dataset(
                     [
                         detshuffle2(
                             bufsize=0 if args.disable_buffer else _SHARD_SHUFFLE_SIZE,
-                            initial=0
-                            if args.disable_buffer
-                            else _SHARD_SHUFFLE_INITIAL,
+                            initial=0 if args.disable_buffer else _SHARD_SHUFFLE_INITIAL,
                             seed=args.seed,
                             epoch=shared_epoch,
                         ),
@@ -396,9 +382,7 @@ def get_wds_dataset(
                     wds.shuffle(
                         bufsize=0 if args.disable_buffer else _SAMPLE_SHUFFLE_SIZE,
                         initial=0 if args.disable_buffer else _SHARD_SHUFFLE_INITIAL,
-                        rng=random.Random(args.seed + shared_epoch.get_value())
-                        if args.seed is not None
-                        else None,
+                        rng=random.Random(args.seed + shared_epoch.get_value()) if args.seed is not None else None,
                     ),
                 ]
             )
@@ -411,32 +395,31 @@ def get_wds_dataset(
                 ]
             )
 
-        if data_key == "json":
+        map_dict_handler = {"handler": log_and_continue} if args.ignore_parse_errors else {}
+        if data_key == "json" or data_key == "json.gz":
             pipeline.extend(
                 [
-                    wds.map_dict(
-                        json=partial(preprocess_json, vocab_size=args.vocab_size),
-                        handler=log_and_continue,
-                    ),
+                    wds.decode(),
+                    wds.rename(json=data_key),
+                    wds.map_dict(json=partial(preprocess_json, vocab_size=args.vocab_size), **map_dict_handler),
                     wds.to_tuple("json"),
                     wds.map_tuple(partial(pad_seqlen, args.seq_len)),
                     wds.select(partial(filter_lt_seqlen, args.seq_len)),
                     wds.batched(args.batch_size, partial=not is_train),
                 ]
             )
-        else:
+        elif data_key == "txt":
             pipeline.extend(
                 [
-                    wds.map_dict(
-                        txt=partial(preprocess_txt, vocab_size=args.vocab_size),
-                        handler=log_and_continue,
-                    ),
+                    wds.map_dict(txt=partial(preprocess_txt, vocab_size=args.vocab_size), **map_dict_handler),
                     wds.to_tuple("txt"),
                     wds.map_tuple(partial(pad_seqlen, args.seq_len)),
                     wds.select(partial(filter_lt_seqlen, args.seq_len)),
                     wds.batched(args.batch_size, partial=not is_train),
                 ]
             )
+        else:
+            raise ValueError(f"Unrecognized data key: {data_key}")
 
         dataset = wds.DataPipeline(*pipeline)
         datasets.append(dataset)
@@ -452,15 +435,9 @@ def get_wds_dataset(
         if not resampled:
             num_shards = num_shards or len(expand_urls(input_shards)[0])
             if num_shards < args.workers * args.world_size:
-                print(
-                    "Please increase --train-num-samples or decrease workers or world size"
-                )
-                print(
-                    f"num_shards: {num_shards}, workers: {args.workers}, world_size: {args.world_size}"
-                )
-            assert (
-                num_shards >= args.workers * args.world_size
-            ), "number of shards must be >= total workers"
+                print("Please increase --train-num-samples or decrease workers or world size")
+                print(f"num_shards: {num_shards}, workers: {args.workers}, world_size: {args.world_size}")
+            assert num_shards >= args.workers * args.world_size, "number of shards must be >= total workers"
         # roll over and repeat a few samples to get same number of full batches on each node
         round_fn = math.floor if floor else math.ceil
         global_batch_size = args.batch_size * args.world_size
@@ -469,15 +446,11 @@ def get_wds_dataset(
         for ii in range(len(datasets)):
             num_batches = round_fn(all_num_samples[ii] / global_batch_size)
             num_workers = max(1, args.workers)
-            num_worker_batches = round_fn(
-                num_batches / num_workers
-            )  # per dataloader worker
+            num_worker_batches = round_fn(num_batches / num_workers)  # per dataloader worker
             num_batches = num_worker_batches * num_workers
             num_samples = num_batches * global_batch_size
             # TODO: what is the effect of setting this?
-            datasets[ii] = datasets[ii].with_epoch(
-                num_worker_batches
-            )  # each worker is iterating over this
+            datasets[ii] = datasets[ii].with_epoch(num_worker_batches)  # each worker is iterating over this
 
             total_num_batches += num_batches
             total_num_samples += num_samples
@@ -517,8 +490,33 @@ def get_wds_dataset(
     return DataInfo(dataloader=dataloader, shared_epoch=shared_epoch)
 
 
+def get_synthetic_dataset(args, is_train, epoch, tokenizer, data_key):
+    print(f"{args.train_num_samples=}")
+    dataset = SyntheticDataset(seq_len=args.seq_len, vocab_size=args.vocab_size, dataset_size=args.train_num_samples)
+    print(f"{len(dataset)=}")
+    sampler = DistributedSampler(dataset) if args.distributed and is_train else None
+    shuffle = is_train and sampler is None
+
+    dataloader = DataLoader(
+        dataset,
+        batch_size=args.batch_size,
+        shuffle=shuffle,
+        num_workers=args.workers,
+        pin_memory=True,
+        sampler=sampler,
+        drop_last=is_train,
+    )
+    dataloader.num_samples = len(dataset)
+    dataloader.num_batches = len(dataloader)
+
+    return DataInfo(dataloader, sampler)
+
+
 def get_dataset_fn(data_path, dataset_type):
-    return get_wds_dataset
+    if dataset_type == "synthetic":
+        return get_synthetic_dataset
+    else:
+        return get_wds_dataset
 
 
 def get_data(args, epoch=0, tokenizer=None, skip_train=False):
