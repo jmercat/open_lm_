@@ -558,6 +558,13 @@ def parse_args(args):
         if getattr(args, name) is None:
             setattr(args, name, val)
 
+    if len(args.dataset_manifest) == 1 and args.dataset_manifest[0] == "openlm_mix_tri_s3_no_replace":
+        assert args.train_data is None
+        args.dataset_manifest = [
+            "s3://tri-ml-datasets/openlm/data/rpj_tokenized_upsampled_eleutherai/rpj_tokenized_upsampled_eleutherai_manifest.jsonl",
+            "s3://tri-ml-datasets/openlm/data/2T_no_rpj_tokenized_upsampled_25k_shard/2T_no_rpj_tokenized_upsampled_25k_shard_manifest.jsonl",
+        ]
+
     if args.train_data == "openlm_mix_tri_s3":
         args.train_data = [
             "pipe:aws s3 cp s3://tri-ml-datasets/openlm/data/rpj_tokenized_upsampled_eleutherai/shard_{00000000..00099999}.tar -",
