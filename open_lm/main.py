@@ -31,7 +31,7 @@ from torch.distributed.fsdp.wrap import transformer_auto_wrap_policy
 
 from open_lm.data import proc_token
 from open_lm.model import Block
-from open_lm.losses import CrossEntropyLossWithZLoss, TimeWeightedCrossEntropyLoss, TimeWeightedCrossEntropyWithZLoss
+from open_lm.losses import CrossEntropyLossWithZLoss, SequenceTrackCrossEntropyZLoss, TimeWeightedCrossEntropyWithZLoss, TimeWeightedCrossEntropyLoss
 
 try:
     import wandb
@@ -621,8 +621,8 @@ def main(args):
             loss = TimeWeightedCrossEntropyWithZLoss(args.seq_len, eps=args.z_loss_coefficient, beta=args.sequence_weighted_loss_beta).to(device)
         else:
             if is_master(args):
-                logging.info("Using CrossEntropyLossWithZLoss.")
-            loss = CrossEntropyLossWithZLoss(args.z_loss_coefficient)
+                logging.info("Using SequenceTrackCrossEntropyLossWithZLoss.")
+            loss = SequenceTrackCrossEntropyZLoss(args.seq_len, eps=args.z_loss_coefficient).to(device)
     else:
         if args.sequence_weighted_loss_beta != 0.0:
             if is_master(args):
@@ -725,23 +725,22 @@ def main(args):
         if args.wandb and is_master(args):
             wandb.log({"epoch": completed_epoch})
             try:
-                loss_state = [[t, w] for t, w in enumerate(loss.get_state())]
-                table = wandb.Table(data=loss_state, columns=["context_length", "weight"])
-                wandb.log(
-                    {
-                        "loss_state": wandb.plot.line(table, "context_length", "weight", 
-                                                      title="Loss weight vs context length"),
-                    }
-                )
+                loss_dict = loss.get_state()
+                loss_sequence = loss_dict.pop("sequence")
+                loss_state = [[t, w] for t, w in enumerate(loss_sequence)]
+                table = wandb.Table(data=loss_state, columns=["context_length", "loss"])
+                loss_dict["loss_sequence"] = wandb.plot.line(table, "context_length", "loss",
+                                                              title="Loss mean vs context length")
+                wandb.log(loss_dict)
                 import matplotlib.pyplot as plt
                 plt.plot([t for t, _ in loss_state], [w for _, w in loss_state])
                 plt.xlim(0, args.seq_len)
                 plt.ylim(0, 3.0 / args.seq_len)
                 plt.xlabel("context length")
-                plt.ylabel("weight")
-                wandb.log({"weights_history": wandb.Image(plt)})
+                plt.ylabel("loss")
+                wandb.log({"loss_history": wandb.Image(plt)})
                 plt.clf()
-            except AttributeError:
+            except (AttributeError, KeyError):
                 pass
 
         # 613 - 610 at halfway

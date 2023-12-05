@@ -1,4 +1,4 @@
-accum-freq: 8
+accum-freq: 16
 beta1: 0.9
 beta2: 0.95
 data-key: "json"
@@ -12,29 +12,28 @@ grad-checkpointing: False
 grad-clip-norm: 1
 log-every-n-steps: 20
 model: "linear_7b"
-name: "linear_7b_igor_version"
+name: "preemptible_linear_7b_igor_version"
 precision: "amp_bfloat16"
 report-to: "wandb"
 seed: 124
 train-data: "openlm_mix_tri_s3"
 train-data-mix-weights: "0.725::0.275"
-train-num-samples: 4_000_000_000
+train-num-samples: 200_000_000
 wandb-project-name: "lm1"
 workers: 4
 
 # Some important parameters, double checked with Mitchell:
-batch-size: 16
+batch-size: 32  # 32 * 8*8GPU * 2048 = 4M
 ffn-type: swiglu
 fsdp-amp: False
 fsdp-pure-bf16: True
-lr: 3e-4
-lr-cooldown-end: 1e-5
+lr: 2e-5
+lr-cooldown-end: 5e-6
 model-norm: "gain_only_layer_norm"
 qk-norm: True
 warmup: 500
 wd: 0.1
-z-loss-coefficient: 1e-4
-sequence-weighted-loss-beta: 0.999
+z-loss-coefficient: 1e-6
 pretrained: s3://tri-ml-sandbox-16011-us-east-1-datasets/sagemaker/achal.dave/openlm-p5/achal-dave-openlm-p5_7b_p5_2023-10-29-02-47-37-258/checkpoint/7b_p5/checkpoints/epoch_64.pt
 load-strict: False
 # resume: ./checkpoints/s3/tri-ml-sandbox-16011-us-east-1-datasets/sagemaker/achal.dave/openlm-p5/achal-dave-openlm-p5_7b_p5_2023-10-24-14-18-09-185/checkpoint/7b_p5/checkpoints/epoch_135.pt

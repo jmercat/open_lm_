@@ -23,6 +23,7 @@ def run_command(command):
 
 def get_image(user, build_image=False, update_image=False, profile="default"):
     os.environ["AWS_PROFILE"] = f"{profile}"
+    os.environ["NCCL_DEBUG"] = "Info"
     account = subprocess.getoutput(f"aws sts get-caller-identity --query Account --output text")
     algorithm_name = f"{user}-{NAME}"
     region = "us-east-1"

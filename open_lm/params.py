@@ -633,6 +633,10 @@ def parse_args(args):
         args.train_data = [
             "pipe:aws s3 cp s3://tri-ml-datasets/the_stack_full_ray_tokenized_parquet2jsonl_seqlen_16384/{00000001..00033459}.tar -"
         ]
+    elif args.train_data == "rpj_32k":
+        args.train_data = [
+            "pipe:aws s3 cp s3://tri-ml-datasets/nlp_datasets/red_pajama_ray_tokenized_32k_smallsubset/{00000001..00001797}.tar -"
+        ]
     if args.train_data_mix_weights is not None:
         args.train_data_mix_weights = [float(x) for x in args.train_data_mix_weights.split("::")]
         print(f"Using {args.train_data_mix_weights=}")

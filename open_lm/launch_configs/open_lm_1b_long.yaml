@@ -1,4 +1,4 @@
-accum-freq: 2
+accum-freq: 4
 beta1: 0.9
 beta2: 0.95
 data-key: "json"
@@ -12,17 +12,17 @@ grad-checkpointing: True
 grad-clip-norm: 1
 log-every-n-steps: 20
 model: "open_lm_1b_long"
-name: "extend_1b_16k_"
+name: "extend_1b_32k"
 precision: "amp_bfloat16"
 report-to: "wandb"
 seed: 124
-train-data: "stack_16k"
+train-data: "rpj_32k"
 train-num-samples: 14_500_000_000
 wandb-project-name: "lm1"
 workers: 4
 
 # Some important parameters, double checked with Mitchell:
-batch-size: 2
+batch-size: 4  # 4 * 16gpu * 32k = 2M tokens per step
 ffn-type: swiglu
 fsdp-amp: False
 fsdp-pure-bf16: True

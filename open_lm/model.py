@@ -12,7 +12,7 @@ from open_lm.attention.linear_attention import LinearAttn
 
 
 class Block(nn.Module):
-    def __init__(self, layer_id, args: Params):
+    def __init__(self, layer_id, args: Params, divisor=1, multiplier=1):
         super().__init__()
         self.n_heads = args.n_heads
         self.dim = args.dim
@@ -20,7 +20,7 @@ class Block(nn.Module):
         self.attention_type = args.attention_type
 
         if args.attention_type in ["xformers", "flash"]:
-            self.attention = CustomAttn(layer_id, args)
+            self.attention = CustomAttn(layer_id, args, divisor=divisor, multiplier=multiplier)
         elif args.attention_type in ["fast_linear", "loop_linear", "linear"]:
             self.attention = LinearAttn(layer_id, args)
 
@@ -68,7 +68,12 @@ class Block(nn.Module):
             past_key_value=past_key_value,
             use_cache=use_cache,
         )
-        h = x + h
+        if x.shape == h.shape:
+            h = x + h
+        elif x.shape[1] == h.shape[1]//2:
+            h = x + h[:, ::2]
+        elif x.shape[1] == h.shape[1]*2:
+            h = x + h.repeat_interleave(2, dim=1)
         out = h + self.feed_forward(self.ffn_norm(h))
         return out, past_key_value
 
@@ -94,9 +99,23 @@ class Transformer(nn.Module, PyTorchModelHubMixin):
         self.tok_embeddings = nn.Embedding(params.vocab_size, params.dim)
 
         self.layers = torch.nn.ModuleList()
+        
+        # for layer_id in range(params.n_layers//2):
+        #     if layer_id%2 == 1:
+        #         print(f"divisor {layer_id}")
+        #         self.layers.append(Block(layer_id, params, divisor=2))
+        #     else:
+        #         self.layers.append(Block(layer_id, params))
+        # for layer_id in range(params.n_layers//2, params.n_layers):
+        #     if layer_id%2 == 1:
+        #         print(f"multiplier {layer_id}")
+        #         self.layers.append(Block(layer_id, params, multiplier=2))
+        #     else:
+        #         self.layers.append(Block(layer_id, params))
+                
         for layer_id in range(params.n_layers):
             self.layers.append(Block(layer_id, params))
-
+        
         # get class for normalization layers
         self.norm = params.norm_type(
             params.dim,

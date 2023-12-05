@@ -1,0 +1,15 @@
+{
+    "hidden_dim": 4096,
+    "n_layers": 32,
+    "n_heads": 32,
+    "seq_len": 32768,
+    "vocab_size": 50432,
+    "post_embed_norm": false,
+    "weight_tying": false,
+    "base_frequency": 500000,
+    "qk_norm": true,
+    "model_norm": "gain_only_lp_layer_norm",
+    "positional_embedding_type": "rotary",
+    "ffn_type": "swiglu",
+    "attention_type": "xformers"
+}
