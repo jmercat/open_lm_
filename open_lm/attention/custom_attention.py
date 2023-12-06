@@ -40,9 +40,10 @@ class CustomAttn(nn.Module):
         self.pos_embed = get_pos_embed(args)
         self.attn_fn = get_attn_func(args)
         self.apply_qk_norm = args.apply_qk_norm
-        self.extra_kv = 32
-        self.offline_k = nn.Parameter(torch.randn(1, self.extra_kv, args.n_heads * self.head_dim))
-        self.offline_v = nn.Parameter(torch.randn(1, self.extra_kv, args.n_heads * self.head_dim))
+        # self.extra_kv = 8
+        # self.offline_k = nn.Parameter(torch.randn(1, self.extra_kv, args.n_heads * self.head_dim))
+        # self.offline_v = nn.Parameter(torch.randn(1, self.extra_kv, args.n_heads * self.head_dim))
+        # self.zero_q = nn.Parameter(torch.zeros(1, self.extra_kv, args.n_heads * self.head_dim))
 
         # initialize weights by trunc_normal(1/sqrt(fan_in))
         std = 1.0 / math.sqrt(args.dim)
@@ -71,30 +72,41 @@ class CustomAttn(nn.Module):
         )
 
     def forward(self, x: torch.Tensor, causal=True, past_key_value=None, use_cache=False):
+        # batchsize = x.shape[0]
+        # if x.dtype != self.offline_k.dtype or self.offline_k.shape[0] != x.shape[0]:
+        #     self.offline_k = self.offline_k.to(x.dtype).expand(batchsize, self.extra_kv, self.n_heads * self.head_dim).contiguous()
+        #     self.offline_v = self.offline_v.to(x.dtype).expand(batchsize, self.extra_kv, self.n_heads * self.head_dim).contiguous()
+        #     self.zero_q = self.zero_q.to(x.dtype).expand(batchsize, self.extra_kv, self.n_heads * self.head_dim).contiguous()
+
         if self.multiplier > 1:
             queries, keys, vals = self.in_proj(x).chunk(3, dim=-1)
             k_len = keys.shape[1]
             batch_size, q_len, dim = queries.shape
-            queries = queries.reshape(batch_size, q_len*self.multiplier, self.n_heads * self.head_dim)
-            keys = keys.reshape(batch_size, k_len*self.multiplier, self.n_heads * self.head_dim)
-            vals = vals.reshape(batch_size, k_len*self.multiplier, self.n_heads * self.head_dim)
+            queries = queries.reshape(batch_size, q_len * self.multiplier, self.n_heads * self.head_dim)
+            keys = keys.reshape(batch_size, k_len * self.multiplier, self.n_heads * self.head_dim)
+            vals = vals.reshape(batch_size, k_len * self.multiplier, self.n_heads * self.head_dim)
         elif self.divisor > 1:
             queries, keys, vals = self.in_proj(x[:, ::self.divisor]).chunk(3, dim=-1)
         else:
             queries, keys, vals = self.in_proj(x).chunk(3, dim=-1)
 
         batchsize, q_len, dim = queries.shape
-        # add extra kv
-        keys = torch.cat([self.offline_k.expand(batchsize, self.extra_kv, dim).to(keys.dtype), keys], dim=1)
-        vals = torch.cat([self.offline_v.expand(batchsize, self.extra_kv, dim).to(vals.dtype), vals], dim=1)
-        queries = torch.cat([torch.zeros(batchsize, self.extra_kv, dim, device=queries.device).to(queries.dtype), queries], dim=1)
+
+        # # add extra kv
+        # keys = torch.cat([self.offline_k, keys], dim=1).contiguous()
+        # vals = torch.cat([self.offline_v, vals], dim=1).contiguous()
+        # queries = torch.cat([self.zero_q, queries], dim=1).contiguous()
 
         queries = self.q_norm(queries)
         keys = self.k_norm(keys)
 
-        queries = queries.view(batchsize, q_len + self.extra_kv, self.n_heads, self.head_dim)
-        keys = keys.view(batchsize, q_len + self.extra_kv, self.n_heads, self.head_dim)
-        vals = vals.view(batchsize, q_len + self.extra_kv, self.n_heads, self.head_dim)
+        # queries = queries.view(batchsize, q_len + self.extra_kv, self.n_heads, self.head_dim)
+        # keys = keys.view(batchsize, q_len + self.extra_kv, self.n_heads, self.head_dim)
+        # vals = vals.view(batchsize, q_len + self.extra_kv, self.n_heads, self.head_dim)
+
+        queries = queries.view(batchsize, q_len, self.n_heads, self.head_dim)
+        keys = keys.view(batchsize, q_len, self.n_heads, self.head_dim)
+        vals = vals.view(batchsize, q_len, self.n_heads, self.head_dim)
 
         past_length = 0 if past_key_value is None else past_key_value[0].shape[1]
         queries, keys, vals = self.pos_embed(queries, keys, vals, offset=past_length)
@@ -115,7 +127,7 @@ class CustomAttn(nn.Module):
             vals,
             causal=(causal and queries.shape[1] > 1),
         )
-        output = output[:, -q_len:]
+        # output = output[:, -q_len:]
 
         output = output.view(batchsize, q_len, -1)
 
