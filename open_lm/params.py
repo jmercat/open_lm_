@@ -695,7 +695,16 @@ def create_params(args, update_args=False):
         args.attention_type = cfg.get("attention_type", args.attention_type)
         args.positional_embedding_type = cfg.get("positional_embedding_type", args.positional_embedding_type)
         args.base_frequency = cfg.get("base_frequency", args.base_frequency)
-    return Params(
+        
+    if 'mamba' in args.model:
+        return {
+            "d_model": cfg['d_model'],
+            "n_layer": cfg['n_layer'],
+            "vocab_size": cfg['vocab_size'],
+            "seq_len": cfg['seq_len'],
+        }
+    else:
+        return Params(
         dim=cfg["hidden_dim"],
         n_layers=cfg["n_layers"],
         n_heads=cfg["n_heads"],

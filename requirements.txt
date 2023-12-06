@@ -18,3 +18,4 @@ huggingface_hub
 pre-commit
 pytest
 wikipedia
+mamba_ssm

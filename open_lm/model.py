@@ -10,7 +10,7 @@ from open_lm.params import Params, create_params
 from open_lm.attention.custom_attention import CustomAttn
 from open_lm.attention.linear_attention import LinearAttn
 
-
+from mamba_ssm import MambaLMHeadModel
 class Block(nn.Module):
     def __init__(self, layer_id, args: Params, divisor=1, multiplier=1):
         super().__init__()
@@ -163,4 +163,19 @@ class Transformer(nn.Module, PyTorchModelHubMixin):
 
 
 def create_model(args, update_args=False):
-    return Transformer(create_params(args, update_args=update_args))
+    if 'mamba' in args.model:
+        params = create_params(args)
+        seq_len = params.pop('seq_len')
+
+        model = MambaLMHeadModel(**params)
+
+        model.vocab_size = params['vocab_size']
+        model.seq_len = seq_len
+        model.type = "mamba"
+        if update_args:
+            args.dim = params["d_model"]
+            args.n_layers = params["n_layer"]
+            args.seq_len = seq_len
+        return model
+    else:
+        return Transformer(create_params(args, update_args=update_args))

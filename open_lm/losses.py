@@ -49,7 +49,7 @@ class SequenceTrackCrossEntropyZLoss(CrossEntropyLoss):
 
         # Compute the average cross entropy at each position
         loss_sequence = torch.zeros_like(logits[:, :, 0])
-        loss_sequence = torch.scatter_reduce(input=loss_sequence, src=cross_entropy, index=positions, dim=1, reduce="mean")
+        loss_sequence = torch.scatter_reduce(input=loss_sequence.to(cross_entropy.dtype), src=cross_entropy, index=positions, dim=1, reduce="mean")
 
         loss_sequence_mask = loss_sequence != 0
         mask_sum = loss_sequence_mask.sum(0)
