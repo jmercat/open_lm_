@@ -14,23 +14,24 @@ from sagemaker.inputs import TrainingInput
 from sagemaker_ssh_helper.wrapper import SSHEstimatorWrapper
 
 
-NAME = "openlm-p5"
+NAME = "openlm"
 
 
 def run_command(command):
     subprocess.run(command, shell=True, check=True)
 
 
-def get_image(user, build_image=False, update_image=False):
-    os.environ['AWS_PROFILE'] = 'poweruser'
-    account = subprocess.getoutput("aws --profile poweruser sts get-caller-identity --query Account --output text")
+def get_image(user, build_image=False, update_image=False, profile="default"):
+    os.environ["AWS_PROFILE"] = f"{profile}"
+    os.environ["NCCL_DEBUG"] = "Info"
+    account = subprocess.getoutput(f"aws sts get-caller-identity --query Account --output text")
     algorithm_name = f"{user}-{NAME}"
-    region = 'us-east-1'
+    region = "us-east-1"
     fullname = f"{account}.dkr.ecr.{region}.amazonaws.com/{algorithm_name}:latest"
     if not build_image and not update_image:
         return fullname
 
-    login_cmd = f"aws ecr get-login-password --region {region} --profile poweruser | docker login --username AWS --password-stdin"
+    login_cmd = f"aws ecr get-login-password --region {region} | docker login --username AWS --password-stdin"
 
     if build_image:
         print("Building container")
@@ -39,14 +40,14 @@ def get_image(user, build_image=False, update_image=False):
             f"docker build -t {algorithm_name} .",
             f"docker tag {algorithm_name} {fullname}",
             f"{login_cmd} {fullname}",
-            f"aws ecr describe-repositories --repository-names {algorithm_name} || aws ecr create-repository --repository-name {algorithm_name}"
+            f"aws ecr describe-repositories --repository-names {algorithm_name} || aws ecr create-repository --repository-name {algorithm_name}",
         ]
     elif update_image:
         print("Updating container")
         commands = [
             f"docker build -f update.dockerfile --build-arg BASE_DOCKER={algorithm_name} -t {algorithm_name} .",
             f"docker tag {algorithm_name} {fullname}",
-            f"{login_cmd} {fullname}"
+            f"{login_cmd} {fullname}",
         ]
 
     print("\n".join(commands))
@@ -64,11 +65,14 @@ def main():
     parser.add_argument("--build", action="store_true", help="Build image from scratch")
     parser.add_argument("--update", action="store_true", help="Update code in image, don't re-build")
     parser.add_argument("--local", action="store_true")
+    parser.add_argument("--instance-type", default="p4d", help="Instance type to use")
     parser.add_argument("--user", required=True, help="User name")
     parser.add_argument("--cfg-path", required=True, help="Launch config")
+    parser.add_argument("--instance-count", type=int, default=1, help="Number of instances to use")
+    parser.add_argument("--profile", default="default", help="AWS profile to use")
     args = parser.parse_args()
 
-    setup_tmp_name =  "./setup_renamed_for_sagemaker.py"
+    setup_tmp_name = "./setup_renamed_for_sagemaker.py"
     # print(f"Renaming ./setup.py to {setup_tmp_name}")
     # os.rename("./setup.py", setup_tmp_name)
     try:
@@ -79,7 +83,12 @@ def main():
 
 
 def main_after_setup_move(args):
-    image = get_image(args.user, build_image=args.build, update_image=args.update)
+    image = get_image(
+        args.user,
+        build_image=args.build,
+        update_image=args.update,
+        profile=args.profile,
+    )
 
     ##########
     # Create session and make sure of account and region
@@ -107,12 +116,12 @@ def main_after_setup_move(args):
 
     checkpoint_local_path = "/opt/ml/checkpoints"
 
-    instance_count = 30 if not args.local else 1
+    instance_count = args.instance_count if args.instance_type != "local" else 1
     with open(args.cfg_path, "r") as f:
         train_args = yaml.safe_load(f)
     if "name" not in train_args:
         train_args["name"] = Path(args.cfg_path).stem
-    train_args["logs"] = checkpoint_local_path if not args.local else "./logs/debug"
+    train_args["logs"] = checkpoint_local_path if args.instance_type != "local" else "./logs/debug"
 
     def get_job_name(base, train_args):
         now = datetime.now()
@@ -124,11 +133,16 @@ def main_after_setup_move(args):
 
         return job_name
 
-
     job_name = get_job_name(base_job_name, train_args)
 
     output_root = f"s3://tri-ml-sandbox-16011-us-east-1-datasets/sagemaker/{args.user}/{NAME}/"
     output_s3 = os.path.join(output_root, job_name)
+    instance_type = {
+        "local": "local_gpu",
+        "p5": "ml.p5.48xlarge",
+        "p4d": "ml.p4d.24xlarge",
+        "p4de": "ml.p4de.24xlarge",
+    }[args.instance_type]
 
     estimator = PyTorch(
         entry_point="open_lm/main.py",
@@ -137,12 +151,12 @@ def main_after_setup_move(args):
         role=role,
         image_uri=image,
         instance_count=instance_count,
-        instance_type="local_gpu" if args.local else "ml.p5.48xlarge",
+        instance_type=instance_type,
         # sagemaker_session=sagemaker_session,
         output_path=output_s3,
         job_name=job_name,
-        checkpoint_s3_uri=None if args.local else f"{output_s3}/checkpoint",
-        checkpoint_local_path=None if args.local else checkpoint_local_path,
+        checkpoint_s3_uri=None if args.instance_type == "local" else f"{output_s3}/checkpoint",
+        checkpoint_local_path=None if args.instance_type == "local" else checkpoint_local_path,
         code_location=output_s3,
         # Training using SMDataParallel Distributed Training Framework
         distribution={"torch_distributed": {"enabled": True}},
@@ -154,7 +168,7 @@ def main_after_setup_move(args):
         keep_alive_period_in_seconds=30 * 60,  # 30 minutes
         dependencies=[SSHEstimatorWrapper.dependency_dir()],
         disable_profiler=True,
-        debugger_hook_config=False
+        debugger_hook_config=False,
     )
 
     # ssh_wrapper = SSHEstimatorWrapper.create(estimator, connection_wait_time_seconds=600)
