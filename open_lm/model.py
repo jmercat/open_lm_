@@ -311,6 +311,7 @@ def create_params(args):
     # If a parameter is not in the model config, we use the args parameter
 
     if 'mamba' in args.model:
+        print("Mamba model")
         return {
             "d_model": cfg['d_model'],
             "n_layer": cfg['n_layer'],
@@ -332,13 +333,17 @@ def create_params(args):
             ffn_type=cfg.get("ffn_type", args.ffn_type),
         )
 
+class WrappedMambaLMHeadModel(MambaLMHeadModel):
+    def reset_parameters(self):
+        pass        
+
 
 def create_model(args):
     if 'mamba' in args.model:
         params = create_params(args)
         seq_len = params.pop('seq_len')
 
-        model = MambaLMHeadModel(**params)
+        model = WrappedMambaLMHeadModel(**params)
 
         model.vocab_size = params['vocab_size']
         model.seq_len = seq_len

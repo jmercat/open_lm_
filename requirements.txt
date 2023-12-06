@@ -22,3 +22,4 @@ loguru
 jsonlines
 transformers
 s3fs
+mamba_ssm

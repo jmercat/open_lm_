@@ -111,7 +111,6 @@ def create_train_fixtures(model="open_lm_11m", fsdp=False):
         model = FSDP(model)
     else:
         model = create_model(args)
-        model.reset_parameters()
         model = model.to(args.device)
 
     # create dataloader
