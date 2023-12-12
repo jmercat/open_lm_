@@ -139,5 +139,13 @@ weights*
 out*
 eval/*_tmp
 checkpoints/
+preproc_data/
+data/
+*.jsonl
+*.jsonl_tmp
+
 tests/assets/*
 .vscode/
+*.csv
+*.png
+secrets.env

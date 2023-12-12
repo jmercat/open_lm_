@@ -181,9 +181,9 @@ def train_one_epoch(model, data, loss, epoch, step, optimizer, scaler, scheduler
                         targets_ii = targets[ii * per_batch : (ii + 1) * per_batch]
 
                         if "mamba" in args.model:
-                            out = model(inputs).logits
+                            out = model(inputs_ii).logits
                         else:
-                            out, _ = model(inputs)
+                            out, _, _ = model(inputs_ii)
 
                         if args.log_logit_mean:
                             logit_m.update(torch.mean(out).item())

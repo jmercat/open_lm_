@@ -379,8 +379,9 @@ def main(args):
     if args.hf_model is not None:
         model = create_wrapped_hf_model(args)
     else:
-        with torch.device("meta"):
-            model = create_model(args)
+        model = create_model(args)
+        # with torch.device("meta"):
+        #     model = create_model(args)
 
     args.vocab_size = model.vocab_size
     args.seq_len = model.seq_len
@@ -390,6 +391,7 @@ def main(args):
         args.val_num_samples //= args.seq_len
 
     random_seed(args.seed, args.rank)
+    model.to(args.device)
     if args.distributed:
         if args.fsdp:
             transformer_layer_cls = None

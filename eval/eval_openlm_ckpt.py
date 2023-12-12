@@ -11,11 +11,11 @@ from llmfoundry.utils.builders import build_icl_evaluators, build_logger
 from omegaconf import OmegaConf as om
 from transformers import GPTNeoXTokenizerFast, LlamaTokenizerFast
 
-from open_lm.model import create_params
 from open_lm.params import add_model_args
 from open_lm.utils.llm_foundry_wrapper import SimpleComposerOpenLMCausalLM
 from open_lm.utils.transformers.hf_config import OpenLMConfig
 from open_lm.utils.transformers.hf_model import OpenLMforCausalLM
+from open_lm.utils.mamba.hf_model import MambaEvalWrapper
 
 builtin_print = __builtin__.print
 
@@ -97,6 +97,7 @@ def main():
     parser.add_argument("--checkpoint")
     parser.add_argument("--model", type=str, default="m1b_neox", help="Name of the model to use.")
     parser.add_argument("--eval-yaml")
+    parser.add_argument("--weight-tying", action="store_true", default=False)
     parser.add_argument("--tokenizer", type=str, default="EleutherAI/gpt-neox-20b")
     add_model_args(parser)
     args = parser.parse_args()
@@ -106,18 +107,23 @@ def main():
 
     print("Loading checkpoint from disk")
     checkpoint = torch.load(args.checkpoint)
-
-    print("Loading model into the right classes")
-    open_lm = OpenLMforCausalLM(OpenLMConfig(create_params(args)))
+        
     if "gpt-neox-20b" in args.tokenizer:
         tokenizer = GPTNeoXTokenizerFast.from_pretrained("EleutherAI/gpt-neox-20b")
     elif "llama" in args.tokenizer:
         tokenizer = LlamaTokenizerFast.from_pretrained(args.tokenizer)
 
+    print("Loading model into the right classes")
+
+    if "mamba" in args.model:
+        open_lm = OpenLMforCausalLM(args, is_mamba="mamba" in args.model)
+    else:
+        open_lm = MambaEvalWrapper(model)
     state_dict = checkpoint["state_dict"]
     state_dict = {x.replace("module.", ""): y for x, y in state_dict.items()}
     open_lm.model.load_state_dict(state_dict)
     open_lm.model.eval()
+
 
     evaluate(open_lm, tokenizer, eval_cfg)
 

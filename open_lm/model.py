@@ -346,6 +346,8 @@ def create_model(args):
         model.vocab_size = params['vocab_size']
         model.seq_len = seq_len
         model.type = "mamba"
+        args.dim = params['d_model']
+        args.n_layers = params['n_layer']
         return model
     else:
         model = Transformer(create_params(args)) 

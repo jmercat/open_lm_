@@ -1,17 +1,23 @@
 from transformers import PreTrainedModel
 from transformers.modeling_outputs import CausalLMOutputWithPast
-from open_lm.utils.transformers.hf_config import OpenLMConfig
+from open_lm.utils.transformers.hf_config import OpenLMConfig, MambaConfig
 from open_lm.model import Transformer
 import torch
 from typing import Union, Tuple, Optional, List
+from mamba_ssm import MambaLMHeadModel
+from open_lm.model import create_params
+
 
 
 class OpenLMModel(PreTrainedModel):
     config_class = OpenLMConfig
 
-    def __init__(self, config):
+    def __init__(self, config, is_mamba=False):
         super().__init__(config)
-        self.model = Transformer(config)
+        if is_mamba:
+            self.model = MambaLMHeadModel(**config.to_dict())
+        else:
+            self.model = Transformer(config)
 
     def forward(self, tokens):
         return self.model(tokens)
@@ -20,9 +26,13 @@ class OpenLMModel(PreTrainedModel):
 class OpenLMforCausalLM(OpenLMModel):
     _keys_to_ignore_on_load_missing = [r"lm_head.weight"]
 
-    def __init__(self, config):
-        super().__init__(config)
-        self.model = Transformer(config)
+    def __init__(self, args, is_mamba=False):
+        if is_mamba:
+            config = MambaConfig(create_params(args))
+        else:
+            config = OpenLMConfig(create_params(args))
+        super().__init__(config, is_mamba=is_mamba)
+        
         self.lm_head = None
         # Initialize weights and apply final processing
         self.post_init()

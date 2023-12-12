@@ -20,7 +20,7 @@ model:
 
 load_path: # Add your (optional) Composer checkpoint path here!
 
-device_eval_batch_size: 8
+device_eval_batch_size: 32
 
 # FSDP config for model sharding
 fsdp_config:
@@ -29,10 +29,15 @@ fsdp_config:
 
 
 icl_tasks:
+# -
+#   label: hellaswag
+#   dataset_uri: eval/local_data/hellaswag.jsonl
+#   num_fewshot: [10]
+#   icl_task_type: multiple_choice
 -
-  label: mmlu
-  dataset_uri: local_data/mmlu.jsonl # ADD YOUR OWN DATASET URI
+  label: jeopardy
+  dataset_uri: eval/local_data/jeopardy_all.jsonl
   num_fewshot: [0]
-  icl_task_type: multiple_choice
-  continuation_delimiter: 'Answer: ' # this separates questions from answers
+  icl_task_type: language_modeling
+  continuation_delimiter: "\nAnswer: " # this separates questions from answers
   has_categories: true
