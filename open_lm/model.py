@@ -100,21 +100,21 @@ class Transformer(nn.Module, PyTorchModelHubMixin):
 
         self.layers = torch.nn.ModuleList()
 
-        for layer_id in range(params.n_layers // 2):
-            if layer_id % 2 == 1:
-                print(f"divisor {layer_id}")
-                self.layers.append(Block(layer_id, params, divisor=2))
-            else:
-                self.layers.append(Block(layer_id, params))
-        for layer_id in range(params.n_layers // 2, params.n_layers):
-            if layer_id % 2 == 1:
-                print(f"multiplier {layer_id}")
-                self.layers.append(Block(layer_id, params, multiplier=2))
-            else:
-                self.layers.append(Block(layer_id, params))
+        # for layer_id in range(params.n_layers // 2):
+        #     if layer_id % 2 == 1:
+        #         print(f"divisor {layer_id}")
+        #         self.layers.append(Block(layer_id, params, divisor=2))
+        #     else:
+        #         self.layers.append(Block(layer_id, params))
+        # for layer_id in range(params.n_layers // 2, params.n_layers):
+        #     if layer_id % 2 == 1:
+        #         print(f"multiplier {layer_id}")
+        #         self.layers.append(Block(layer_id, params, multiplier=2))
+        #     else:
+        #         self.layers.append(Block(layer_id, params))
                 
-        # for layer_id in range(params.n_layers):
-        #     self.layers.append(Block(layer_id, params))
+        for layer_id in range(params.n_layers):
+            self.layers.append(Block(layer_id, params))
         
         # get class for normalization layers
         self.norm = params.norm_type(
