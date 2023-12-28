@@ -1,6 +1,6 @@
 train-num-samples: 40_000_000_000
 workers: 2
-train-data: ["pipe:aws s3 cp s3://tri-ml-datasets/openlm/dcnlp/datasets/rpj_lmdata_do_sample_weight_fix_try2/shard_{00000000..00101620}.tar -"]
+train-data: ["pipe:aws s3 cp s3://tri-ml-datasets/openlm/dcnlp/datasets/rpj_lmdata_do_sample_weight_fix_try2/{00000000..00101620}.tar -"]
 val-data: ["pipe:aws s3 cp s3://tri-ml-datasets/openlm/data/val-perplexity/shard_00000000.tar -"]
 val-data-key: ['json']
 precision: amp_bfloat16
@@ -12,7 +12,7 @@ epochs: 40
 report-to: wandb
 logs: /opt/ml/checkpoints/
 seed: 124
-data-key: 'json'
+data-key: 'json.gz'
 fsdp: True
 fsdp-amp: True
 model-norm: gain_only_layer_norm
