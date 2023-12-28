@@ -1,0 +1,1 @@
+python sagemaker_train/launch_sagemaker_train.py --user jean --profile default --instance-type p5 --instance-count 1 --cfg-path runner_files/moe_config_830m_32exp.yaml

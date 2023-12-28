@@ -1,0 +1,36 @@
+train-num-samples: 40_000_000_000
+workers: 2
+train-data: ["pipe:aws s3 cp s3://tri-ml-datasets/openlm/data/rpj_tokenized_upsampled_eleutherai/shard_{00000000..00099998}.tar -", "pipe:aws s3 cp s3://tri-ml-datasets/openlm/data/2T_no_rpj_tokenized_upsampled_25k_shard/shard_{00000000..00024998}.tar -"]
+train-data-mix-weights: [0.725, 0.275]
+val-data: ["pipe:aws s3 cp s3://tri-ml-datasets/openlm/data/val-perplexity/shard_00000000.tar -"]
+val-data-key: ['json']
+precision: amp_bfloat16
+log-every-n-steps: 20
+grad-clip-norm: 1
+wd: 0.1
+beta2: 0.95
+epochs: 40
+report-to: wandb
+logs: /opt/ml/checkpoints/
+seed: 124
+data-key: 'json'
+fsdp: True
+fsdp-amp: True
+model-norm: gain_only_layer_norm
+
+global-batch-size: 512
+accum-freq: 2
+lr: 3.e-4
+lr-scheduler: cosine
+lr-cooldown-end: 1e-5
+model: open_lm_1b
+warmup: 500
+
+moe-freq: 2
+moe-num-experts: 32
+moe-top-k: 2
+moe-capacity-factor: 1.25 
+moe-loss-weight: 0.1
+wandb-project-name: moe
+name: preemptible_1b_32exp_8node
+resume: latest
