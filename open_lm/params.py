@@ -114,7 +114,7 @@ def add_model_args(parser):
         "--attn-name",
         type=str,
         default="xformers_attn",
-        choices=["xformers_attn", "torch_attn", "custom_attn"],
+        choices=["xformers_attn", "torch_attn", "custom_attn", "linear"],
         help="type of attention to use",
     )
     parser.add_argument(
@@ -396,6 +396,12 @@ def parse_args(args):
         default=None,
         type=str,
         help="path to latest checkpoint (default: none)",
+    )
+    parser.add_argument(
+        "--load-not-strict",
+        default=False,
+        action="store_true",
+        help="Whether to load the model strictly (i.e. all keys must match).",
     )
     parser.add_argument(
         "--precision",
@@ -683,6 +689,30 @@ def parse_args(args):
         assert (
             args.attn_activation is None and args.attn_seq_scalar is None and args.attn_seq_scalar_alpha is None
         ), "attn-activation, attn-seq-scalar, attn-seq-scalar-alpha must be None unless using non-linear-attn"
+
+    if args.train_data == "openlm_mix_tri_s3":
+        args.train_data = [
+            "pipe:aws s3 cp s3://tri-ml-datasets/openlm/data/rpj_tokenized_upsampled_eleutherai/shard_{00000000..00099999}.tar -",
+            "pipe:aws s3 cp s3://tri-ml-datasets/openlm/data/2T_no_rpj_tokenized_upsampled_25k_shard/shard_{00000000..00024999}.tar -",
+        ]
+    elif args.train_data == "openlm_code_mix_tri_s3":
+        args.train_data = [
+            "pipe:aws s3 cp s3://tri-ml-datasets/starcoder/ray_tokenized_renamed/{0000001..0052911}.tar -",
+            "pipe:aws s3 cp s3://tri-ml-datasets/openlm/data/rpj_tokenized_upsampled_eleutherai/shard_{00000000..00099999}.tar -",
+            "pipe:aws s3 cp s3://tri-ml-datasets/openlm/data/2T_no_rpj_tokenized_upsampled_25k_shard/shard_{00000000..00024999}.tar -",
+        ]
+        print(f"Using {args.train_data=}")
+    elif args.train_data == "stack_16k":
+        args.train_data = [
+            "pipe:aws s3 cp s3://tri-ml-datasets/the_stack_full_ray_tokenized_parquet2jsonl_seqlen_16384/{00000001..00033459}.tar -"
+        ]
+    elif args.train_data == "rpj_32k":
+        args.train_data = [
+            "pipe:aws s3 cp s3://tri-ml-datasets/nlp_datasets/red_pajama_ray_tokenized_32k_smallsubset/{00000001..00001797}.tar -"
+        ]
+    if args.train_data_mix_weights is not None:
+        args.train_data_mix_weights = [float(x) for x in args.train_data_mix_weights.split("::")]
+        print(f"Using {args.train_data_mix_weights=}")
 
     return args
 
