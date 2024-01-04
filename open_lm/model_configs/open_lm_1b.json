@@ -5,5 +5,9 @@
     "seq_len": 2048,
     "vocab_size": 50432,
     "post_embed_norm": false,
-    "weight_tying": false
+    "weight_tying": false,
+    "qk_norm": false,
+    "model_norm": "gain_only_layer_norm",
+    "positional_embedding_type": "rotary",
+    "attention_type": "xformers"
 }

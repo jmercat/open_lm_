@@ -1,6 +1,7 @@
 import torch
 
-from open_lm.attention import torch_attn, custom_attn, xformers_attn, ATTN_ACTIVATIONS, ATTN_SEQ_SCALARS
+from open_lm.attention.utils import torch_attn, custom_attn, xformers_attn
+from open_lm.attention import ATTN_ACTIVATIONS, ATTN_SEQ_SCALARS
 from open_lm.precision import get_autocast
 
 

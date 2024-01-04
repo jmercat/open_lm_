@@ -1,8 +1,35 @@
 from functools import partial
+from typing import Tuple
 
 import torch
 from torch.nn import functional as F
 import xformers.ops as xops
+from open_lm.attention.linear_kernel import linear_attn_func, loop_linear_attn_func
+from open_lm.attention.triton_linear_kernel import triton_linear_attn_func
+from open_lm.attention.custom_attention import CustomAttn
+from open_lm.attention.linear_attention import LinearAttn
+
+
+def get_attn_class(
+    layer_id,
+    args,
+):
+    if args.attn_name in ["xformers_attn", "torch_attn", "custom_attn"]:
+        return CustomAttn(layer_id, args)
+    elif args.attn_name == "linear_attn":
+        return LinearAttn(layer_id, args)
+
+
+def get_linear_attn_func(args, projection_factor=1.0):
+    if getattr(args, "attn_name", "xformers") == "linear":
+        return linear_attn_func, do_forward_chunk_linear
+    elif getattr(args, "attn_name", "xformers") == "loop_linear":
+        return loop_linear_attn_func, do_forward_chunk_loop
+    elif getattr(args, "attn_name", "xformers") == "fast_linear":
+        assert projection_factor == 1, "fast_linear attention only supports projection_factor=1"
+        return triton_linear_attn_func, do_forward_chunk_triton
+    else:
+        raise ValueError(f"Unknown attention function {getattr(args, 'attn_name', 'xformers')}")
 
 
 def get_rectangular_mask(shape, q_seq_len, k_seq_len, device, dtype):
@@ -70,25 +97,6 @@ def torch_attn(queries, keys, values, is_causal):
         )
 
 
-ATTN_ACTIVATIONS = {
-    "relu": F.relu,
-    "relu_squared": lambda x: torch.pow(F.relu(x), 2),
-    # "gelu": F.gelu, # goes to NaN with bais so comment out for now
-    "softplus": F.softplus,
-    "identity": lambda x: x,
-    "relu6": F.relu6,
-    "sigmoid": F.sigmoid,
-    "softmax": partial(F.softmax, dim=-1),
-}
-
-ATTN_SEQ_SCALARS = {
-    "max": lambda x: x,
-    # "seq": lambda x: torch.arange(x) + 1,  # comment out for now more involved
-    "avg": lambda x: (x - 1) / 2 + 1,
-    "none": lambda _: 1,
-}
-
-
 def custom_attn(
     queries,
     keys,
@@ -137,6 +145,9 @@ def get_attn_func(
         return lambda *args, **kwargs: xformers_attn(*args, **kwargs).contiguous()
     elif attn_name == "torch_attn":
         return torch_attn
+    elif attn_name == "flash_attn":
+        from flash_attn import flash_attn_func
+        return flash_attn_func
     elif attn_name == "custom_attn":
         assert (
             attn_activation is not None and attn_seq_scalar is not None and alpha is not None
@@ -149,3 +160,34 @@ def get_attn_func(
         )
     else:
         raise ValueError(f"Unsupported attn-name: {attn_name}")
+
+
+@torch.jit.script
+def do_forward_recurrent(queries, keys, vals, s) -> Tuple[torch.Tensor, torch.Tensor]:
+    s_n = s + keys.transpose(-1, -2) @ vals
+    output = queries @ s_n
+    return output, s_n
+
+
+@torch.jit.script
+def do_forward_chunk_linear(queries, keys, vals, s, causal: bool, qk_scale: float) -> Tuple[torch.Tensor, torch.Tensor]:
+    s_n = s + keys.transpose(-1, -2) @ vals
+    output = linear_attn_func(queries, keys, vals, causal, qk_scale)
+    output = output + (queries @ s)
+    return output, s_n
+
+
+@torch.jit.script
+def do_forward_chunk_loop(queries, keys, vals, s, causal: bool, qk_scale: float) -> Tuple[torch.Tensor, torch.Tensor]:
+    s_n = s + keys.transpose(-1, -2) @ vals
+    output = linear_attn_func(queries, keys, vals, causal, qk_scale)
+    output = output + (queries @ s)
+    return output, s_n
+
+
+@torch.jit.script
+def do_forward_chunk_triton(queries, keys, vals, s, causal: bool, qk_scale: float) -> Tuple[torch.Tensor, torch.Tensor]:
+    s_n = s + keys.transpose(-1, -2) @ vals
+    output = triton_linear_attn_func(queries, keys, vals, causal, qk_scale)
+    output = output + (queries @ s)
+    return output, s_n

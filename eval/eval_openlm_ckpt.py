@@ -75,10 +75,14 @@ def evaluate(model, tokenizer, cfg):
 
     print(f"Ran eval in: {b-a} seconds")
 
+    mean = 0.0
     for key in logger_keys:
         if key in in_memory_logger.data:
             result = in_memory_logger.data[key][0][1].item()
             print(f"{key}: {result}")
+            mean += result
+    mean /= len(logger_keys)
+    print(f"Mean: {mean}")
 
 
 def main():
@@ -90,7 +94,7 @@ def main():
     python eval_openlm_ckpt.py --checkpoint ../checkpoints/llama2_7b.pt --model llama2_7b.json --eval-yaml in_memory_hf_eval.yaml --tokenizer <path_to_tokenizer>
     multi-gpu example:
     cd eval
-    torchrun --nproc_per_node 3 python eval_openlm_ckpt.py --checkpoint ../checkpoints/llama2_7b.pt --model llama2_7b.json --eval-yaml in_memory_hf_eval.yaml --tokenizer <path_to_tokenizer>
+    torchrun --nproc_per_node 3 eval_openlm_ckpt.py --checkpoint ../checkpoints/llama2_7b.pt --model llama2_7b.json --eval-yaml in_memory_hf_eval.yaml --tokenizer <path_to_tokenizer>
     """
     parser = argparse.ArgumentParser()
     parser.add_argument("--checkpoint")
@@ -115,6 +119,11 @@ def main():
 
     state_dict = checkpoint["state_dict"]
     state_dict = {x.replace("module.", ""): y for x, y in state_dict.items()}
+    # Remove attention bias if it exists.
+    # It is just a trick to make the model causal and not actually a learned parameter
+    for k in list(state_dict.keys()):
+        if k.endswith("attention.bias") or k.endswith("inv_freq"):
+            del state_dict[k]
     open_lm.model.load_state_dict(state_dict)
     open_lm.model.eval()
 

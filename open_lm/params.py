@@ -113,8 +113,8 @@ def add_model_args(parser):
     parser.add_argument(
         "--attn-name",
         type=str,
-        default="auto",
-        choices=["auto", "xformers_attn", "xformers_attn_variable_length", "torch_attn", "custom_attn"],
+        default="xformers_attn",
+        choices=["xformers_attn", "torch_attn", "custom_attn", "linear"],
         help="type of attention to use",
     )
     parser.add_argument(
@@ -195,6 +195,7 @@ def maybe_load_config(parser, args):
 
 
 def check_args(args):
+
     # data checks
     if args.dataset_type == "synthetic":
         assert args.train_data is None, "--train-data must not be specified if --dataset-type='synthetic'"
@@ -468,6 +469,12 @@ def parse_args(args):
         default=None,
         type=str,
         help="path to latest checkpoint (default: none)",
+    )
+    parser.add_argument(
+        "--load-not-strict",
+        default=False,
+        action="store_true",
+        help="Whether to load the model strictly (i.e. all keys must match).",
     )
     parser.add_argument(
         "--precision",
