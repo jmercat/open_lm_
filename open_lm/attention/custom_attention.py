@@ -5,7 +5,8 @@ from torch import nn
 
 from open_lm.params import Params
 from open_lm.positional_embedding import get_pos_embed
-from open_lm.attention import get_attn_func
+from open_lm.attention.utils import get_attn_func
+from open_lm.norms import get_norm_class
 
 
 class CustomAttn(nn.Module):
@@ -17,16 +18,17 @@ class CustomAttn(nn.Module):
         self.out_proj = nn.Linear(args.n_heads * self.head_dim, args.dim, bias=False)
         self.pos_embed = get_pos_embed(args)
         self.attn_fn = get_attn_func(
-            getattr(args, "attn_name", "xformers_attn"),
-            getattr(args, "attn_activation", None),
-            getattr(args, "attn_seq_scalar", None),
-            getattr(args, "attn_seq_scalar_alpha", None)
+            args.attn_params.name,
+            args.attn_params.activation,
+            args.attn_params.seq_scalar,
+            args.attn_params.seq_scalar_alpha,
         )
         self.apply_qk_norm = args.apply_qk_norm
 
         # initialize norm layers for queries and keys if needed
+        NormClass = get_norm_class(args.norm_name)
         self.q_norm = (
-            args.norm_type(
+            NormClass(
                 args.n_heads * self.head_dim,
                 eps=args.norm_eps,
             )
@@ -34,7 +36,7 @@ class CustomAttn(nn.Module):
             else nn.Identity()
         )
         self.k_norm = (
-            args.norm_type(
+            NormClass(
                 args.n_heads * self.head_dim,
                 eps=args.norm_eps,
             )

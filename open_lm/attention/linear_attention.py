@@ -7,7 +7,8 @@ import torch.nn as nn
 from open_lm.params import Params
 from open_lm.positional_embedding import get_pos_embed
 import torch.nn.functional as F
-from open_lm.attention import get_linear_attn_func, do_forward_recurrent
+from open_lm.attention.utils import get_linear_attn_func, do_forward_recurrent
+from open_lm.norms import get_norm_class
 
 class LinearAttn(nn.Module):
     def __init__(self, layer_id, args: Params, projection_factor=1.0):
@@ -19,7 +20,7 @@ class LinearAttn(nn.Module):
         self.in_proj = nn.Linear(args.dim, 3 * args.n_heads * self.head_dim, bias=False)
         self.out_proj = nn.Linear(args.n_heads * self.head_dim, args.dim, bias=False)
         args2 = Params(
-            dim=args.dim * projection_factor,
+            dim=int(args.dim * projection_factor),
             n_heads=args.n_heads,
             seq_len=args.seq_len,
             positional_embedding_type=args.positional_embedding_type,
@@ -56,8 +57,9 @@ class LinearAttn(nn.Module):
         torch.nn.init.trunc_normal_(self.out_proj.weight, std=std, a=-3 * std, b=3 * std)
 
         # initialize norm layers for queries and keys if needed
+        NormClass = get_norm_class(args.norm_name)
         self._totrain_q_norm = (
-            args.norm_type(
+            NormClass(
                 self.n_heads * self.head_dim,
                 eps=args.norm_eps,
             )
@@ -65,7 +67,7 @@ class LinearAttn(nn.Module):
             else nn.Identity()
         )
         self._totrain_k_norm = (
-            args.norm_type(
+            NormClass(
                 self.n_heads * self.head_dim,
                 eps=args.norm_eps,
             )
@@ -129,7 +131,7 @@ class LinearAttn(nn.Module):
     def forward(
         self,
         x: torch.Tensor,
-        causal: bool = True,
+        is_causal: bool = True,
         past_key_value=None,
         use_cache=False,
     ):
@@ -140,16 +142,16 @@ class LinearAttn(nn.Module):
         use_cache: bool toggle the usage of the past_key_value input state
         """
         if past_key_value is None and not use_cache:
-            output = self.forward_parallel(x, causal)
+            output = self.forward_parallel(x, is_causal)
             kv_past = None
         elif past_key_value is None and use_cache:
-            output, kv_past = self.forward_chunk(x, causal, None, 0)
+            output, kv_past = self.forward_chunk(x, is_causal, None, 0)
             past_key_value = (kv_past, x.shape[1])
         elif past_key_value is not None and use_cache and x.shape[1] == 1:
-            output, kv_past = self.forward_recurrent(x, causal, past_key_value[0], past_key_value[1])
+            output, kv_past = self.forward_recurrent(x, is_causal, past_key_value[0], past_key_value[1])
             past_key_value = (kv_past, past_key_value[1] + 1)
         elif past_key_value is not None and not use_cache:
-            output, kv_past = self.forward_chunk(x, causal, past_key_value[0], past_key_value[1])
+            output, kv_past = self.forward_chunk(x, is_causal, past_key_value[0], past_key_value[1])
             past_key_value = (kv_past, past_key_value[1] + x.shape[1])
         else:
             raise ValueError("Invalid combination of past_key_value and use_cache")

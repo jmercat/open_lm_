@@ -19,7 +19,3 @@ ATTN_SEQ_SCALARS = {
     "avg": lambda x: (x - 1) / 2 + 1,
     "none": lambda _: 1,
 }
-
-from . import linear_attention
-from . import custom_attention
-from . import utils

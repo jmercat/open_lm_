@@ -7,13 +7,9 @@ import yaml
 import re
 from pathlib import Path
 from dataclasses import dataclass
-from typing import Callable
 from copy import deepcopy
 
-import torch
-import torch.nn as nn
-
-from open_lm.attention import ATTN_ACTIVATIONS, ATTN_SEQ_SCALARS, xformers_attn, torch_attn
+from open_lm.attention import ATTN_ACTIVATIONS, ATTN_SEQ_SCALARS
 
 
 class ParseKwargs(argparse.Action):
@@ -754,7 +750,7 @@ def parse_args(args):
         args = parser.parse_args(args)
 
     check_args(args)
-
+    
     return args
 
 
@@ -867,10 +863,10 @@ def create_params(args):
             weight_tying=cfg["weight_tying"],
             norm_name=cfg.get("model_norm", args.model_norm),
             attn_params=AttnParams(
-                args.attn_name,
-                args.attn_activation,
-                args.attn_seq_scalar,
-                args.attn_seq_scalar_alpha
+                cfg.get("attn_name", args.attn_name),
+                cfg.get("args.attn_activation", args.attn_activation),
+                cfg.get("args.attn_seq_scalar", args.attn_seq_scalar),
+                cfg.get("args.attn_seq_scalar_alpha", args.attn_seq_scalar_alpha),
             ),
             apply_qk_norm=cfg.get("qk_norm", args.qk_norm),
             positional_embedding_type=cfg.get("positional_embedding_type", args.positional_embedding_type),

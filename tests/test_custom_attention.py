@@ -1,8 +1,7 @@
 import torch
 
-from open_lm.attention.utils import torch_attn, custom_attn, xformers_attn
 from open_lm.attention import ATTN_ACTIVATIONS, ATTN_SEQ_SCALARS
-from open_lm.precision import get_autocast
+from open_lm.attention.utils import torch_attn, custom_attn, xformers_attn
 
 
 def test_custom_attn_matches_softmax_attn(threshold=1e-7):

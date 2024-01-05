@@ -6,30 +6,18 @@ from torch.nn import functional as F
 import xformers.ops as xops
 from open_lm.attention.linear_kernel import linear_attn_func, loop_linear_attn_func
 from open_lm.attention.triton_linear_kernel import triton_linear_attn_func
-from open_lm.attention.custom_attention import CustomAttn
-from open_lm.attention.linear_attention import LinearAttn
-
-
-def get_attn_class(
-    layer_id,
-    args,
-):
-    if args.attn_name in ["xformers_attn", "torch_attn", "custom_attn"]:
-        return CustomAttn(layer_id, args)
-    elif args.attn_name == "linear_attn":
-        return LinearAttn(layer_id, args)
-
+from open_lm.attention import ATTN_ACTIVATIONS, ATTN_SEQ_SCALARS
 
 def get_linear_attn_func(args, projection_factor=1.0):
-    if getattr(args, "attn_name", "xformers") == "linear":
+    if args.attn_params.name == "linear_attn":
         return linear_attn_func, do_forward_chunk_linear
-    elif getattr(args, "attn_name", "xformers") == "loop_linear":
+    elif args.attn_params.name == "loop_linear_attn":
         return loop_linear_attn_func, do_forward_chunk_loop
-    elif getattr(args, "attn_name", "xformers") == "fast_linear":
+    elif args.attn_params.name == "fast_linear_attn":
         assert projection_factor == 1, "fast_linear attention only supports projection_factor=1"
         return triton_linear_attn_func, do_forward_chunk_triton
     else:
-        raise ValueError(f"Unknown attention function {getattr(args, 'attn_name', 'xformers')}")
+        raise ValueError(f"Unknown attention function {args.attn_params.name}")
 
 
 def get_rectangular_mask(shape, q_seq_len, k_seq_len, device, dtype):
