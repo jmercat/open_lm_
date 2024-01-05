@@ -4,7 +4,7 @@ from argparse import Namespace
 
 from transformers import PretrainedConfig
 
-from open_lm.model import Params, create_params
+from open_lm.params import Params, create_params
 
 
 class OpenLMConfig(PretrainedConfig):
