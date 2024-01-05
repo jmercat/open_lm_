@@ -8,12 +8,14 @@ import xformers.ops as xops
 
 from huggingface_hub import PyTorchModelHubMixin
 
-from open_lm.attention.utils import get_attn_class
 from open_lm.norms import get_norm_class
 from open_lm.positional_embedding.head_rotary import HeadRotaryWithCast
 from open_lm.positional_embedding.rotary import RotaryWithCast
 from open_lm.positional_embedding.llama_rotary import LLaMARotaryWithCast
 from open_lm.params import Params, create_params
+from open_lm.attention.custom_attention import CustomAttn
+from open_lm.attention.linear_attention import LinearAttn
+
 
 # from open_lm.moe.mixture_of_experts import MoE
 try:
@@ -49,9 +51,11 @@ class Block(nn.Module):
         self.dim = args.dim
 
         self.head_dim = args.dim // args.n_heads
-        self.attn_name = args.attn_name
-
-        self.attention = get_attn_class(layer_id, args)
+        self.attn_name = args.attn_params.name
+        if self.attn_name in ["xformers_attn", "torch_attn", "custom_attn"]:
+            self.attention = CustomAttn(layer_id, args)
+        elif self.attn_name == "linear_attn":
+            self.attention = LinearAttn(layer_id, args)
 
         if args.ffn_type == "swiglu":
             # this follows llama / lit llama -- go to multiple of 256
@@ -89,6 +93,7 @@ class Block(nn.Module):
             args.dim,
             eps=args.norm_eps,
         )
+        self._ffn_type = args.ffn_type
         self.attention.seq_len = args.seq_len
         self.reset_parameters()
 

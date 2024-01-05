@@ -7,13 +7,9 @@ import yaml
 import re
 from pathlib import Path
 from dataclasses import dataclass
-from typing import Callable
 from copy import deepcopy
 
-import torch
-import torch.nn as nn
-
-from open_lm.attention import ATTN_ACTIVATIONS, ATTN_SEQ_SCALARS, xformers_attn, torch_attn
+from open_lm.attention import ATTN_ACTIVATIONS, ATTN_SEQ_SCALARS
 
 
 class ParseKwargs(argparse.Action):
@@ -690,23 +686,23 @@ def parse_args(args):
             args.attn_activation is None and args.attn_seq_scalar is None and args.attn_seq_scalar_alpha is None
         ), "attn-activation, attn-seq-scalar, attn-seq-scalar-alpha must be None unless using non-linear-attn"
 
-    if args.train_data == "openlm_mix_tri_s3":
+    if args.train_data[0] == "openlm_mix_tri_s3":
         args.train_data = [
             "pipe:aws s3 cp s3://tri-ml-datasets/openlm/data/rpj_tokenized_upsampled_eleutherai/shard_{00000000..00099999}.tar -",
             "pipe:aws s3 cp s3://tri-ml-datasets/openlm/data/2T_no_rpj_tokenized_upsampled_25k_shard/shard_{00000000..00024999}.tar -",
         ]
-    elif args.train_data == "openlm_code_mix_tri_s3":
+    elif args.train_data[0] == "openlm_code_mix_tri_s3":
         args.train_data = [
             "pipe:aws s3 cp s3://tri-ml-datasets/starcoder/ray_tokenized_renamed/{0000001..0052911}.tar -",
             "pipe:aws s3 cp s3://tri-ml-datasets/openlm/data/rpj_tokenized_upsampled_eleutherai/shard_{00000000..00099999}.tar -",
             "pipe:aws s3 cp s3://tri-ml-datasets/openlm/data/2T_no_rpj_tokenized_upsampled_25k_shard/shard_{00000000..00024999}.tar -",
         ]
         print(f"Using {args.train_data=}")
-    elif args.train_data == "stack_16k":
+    elif args.train_data[0] == "stack_16k":
         args.train_data = [
             "pipe:aws s3 cp s3://tri-ml-datasets/the_stack_full_ray_tokenized_parquet2jsonl_seqlen_16384/{00000001..00033459}.tar -"
         ]
-    elif args.train_data == "rpj_32k":
+    elif args.train_data[0] == "rpj_32k":
         args.train_data = [
             "pipe:aws s3 cp s3://tri-ml-datasets/nlp_datasets/red_pajama_ray_tokenized_32k_smallsubset/{00000001..00001797}.tar -"
         ]
@@ -826,10 +822,10 @@ def create_params(args):
             weight_tying=cfg["weight_tying"],
             norm_name=cfg.get("model_norm", args.model_norm),
             attn_params=AttnParams(
-                args.attn_name,
-                args.attn_activation,
-                args.attn_seq_scalar,
-                args.attn_seq_scalar_alpha
+                cfg.get("attn_name", args.attn_name),
+                cfg.get("args.attn_activation", args.attn_activation),
+                cfg.get("args.attn_seq_scalar", args.attn_seq_scalar),
+                cfg.get("args.attn_seq_scalar_alpha", args.attn_seq_scalar_alpha),
             ),
             apply_qk_norm=cfg.get("qk_norm", args.qk_norm),
             positional_embedding_type=cfg.get("positional_embedding_type", args.positional_embedding_type),

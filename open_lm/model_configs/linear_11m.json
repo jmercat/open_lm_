@@ -9,5 +9,5 @@
     "qk_norm": true,
     "model_norm": "gain_only_lp_layer_norm",
     "positional_embedding_type": "rotary",
-    "attention_type": "linear"
+    "attn_name": "linear_attn"
 }
