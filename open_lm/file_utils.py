@@ -244,6 +244,7 @@ def log_num_checkpoints(total_steps, args):
         logging.info("Precounting number of steps / tokens seen per checkpoint:")
 
     while steps_done < total_steps:
+        print(f"Dataset manifest: {args.dataset_manifest}")
         _, num_samples_per_source, next_shard_per_source = get_string_for_epoch(
             args.train_num_samples,
             next_shard_per_source,

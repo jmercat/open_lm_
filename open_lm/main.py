@@ -10,7 +10,7 @@ import numpy as np
 from pathlib import Path
 import json
 import traceback
-
+from copy import deepcopy
 import fsspec
 import torch
 from torch import optim
@@ -49,7 +49,7 @@ from open_lm.utils.transformers.hf_wrapper import create_wrapped_hf_model
 from open_lm.data import get_data, get_wds_dataset
 from open_lm.distributed import is_master, init_distributed_device, broadcast_object
 from open_lm.logger import setup_logging
-from open_lm.params import parse_args
+from open_lm.params import parse_args, create_params
 from open_lm.scheduler import cosine_lr
 from open_lm.train import train_one_epoch
 from open_lm.evaluate import evaluate_loop
@@ -121,17 +121,17 @@ def load_model(args, model):
         if next(iter(sd.items()))[0].startswith("module"):
             sd = {k[len("module.") :]: v for k, v in sd.items()}
         if args.fsdp:
-            model.load_state_dict(sd)
+            model.load_state_dict(sd, strict=not args.load_not_strict)
         elif args.distributed:
-            model.module.load_state_dict(sd)
+            model.module.load_state_dict(sd, strict=not args.load_not_strict)
         else:
-            model.load_state_dict(sd)
+            model.load_state_dict(sd, strict=not args.load_not_strict)
         logging.info(f"=> resuming checkpoint '{args.resume}' (epoch {start_epoch})")
     else:
         # loading a bare (model only) checkpoint for fine-tune or evaluation
         start_epoch, global_step = 0, 0
         pretrained_seed = None
-        model.load_state_dict(checkpoint)
+        model.load_state_dict(checkpoint, strict=not args.load_not_strict)
         logging.info(f"=> loaded checkpoint '{args.resume}' (epoch {start_epoch})")
     return start_epoch, global_step, pretrained_seed
 
@@ -560,7 +560,7 @@ def main(args):
             state_dict_i = get_state_dict(args.average[i])
             for k in state_dict:
                 state_dict[k] = state_dict[k] + state_dict_i[k] * args.average_coefficients[i]
-        model.load_state_dict(state_dict)
+        model.load_state_dict(state_dict, strict=not args.load_not_strict)
 
     # Put the shard shuffle seed back into args (this is done for compatibility with older, non shuffling versions)
     args.shard_shuffle_seed = shard_shuffle_seed
@@ -652,14 +652,18 @@ def main(args):
     if args.wandb and is_master(args):
         assert wandb is not None, "Please install wandb."
         logging.debug("Starting wandb.")
-
+        config = deepcopy(args)
+        config = vars(config)
+        config.update(vars(create_params(args)))
+        config["attn_params"] = vars(config["attn_params"])
+        config["attn_name"] = config["attn_params"]["name"]
         wandb.init(
             project=args.wandb_project_name,
             name=args.name,
             notes=args.wandb_notes,
             tags=[],
             resume=None,
-            config=vars(args),
+            config=config,
         )
         if args.debug:
             wandb.watch(model, log="all")

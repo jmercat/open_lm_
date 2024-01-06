@@ -191,6 +191,9 @@ def maybe_load_config(parser, args):
 
 
 def check_args(args):
+    
+    if not isinstance(args.dataset_manifest, list):
+        args.dataset_manifest = [args.dataset_manifest]
 
     # data checks
     if args.dataset_type == "synthetic":

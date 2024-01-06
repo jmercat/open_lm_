@@ -54,7 +54,7 @@ class Block(nn.Module):
         self.attn_name = args.attn_params.name
         if self.attn_name in ["xformers_attn", "torch_attn", "custom_attn"]:
             self.attention = CustomAttn(layer_id, args)
-        elif self.attn_name == "linear_attn":
+        elif self.attn_name in ["linear_attn", "loop_linear_attn", "fast_linear_attn"]:
             self.attention = LinearAttn(layer_id, args)
 
         if args.ffn_type == "swiglu":
