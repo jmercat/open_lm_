@@ -110,7 +110,7 @@ def add_model_args(parser):
         "--attn-name",
         type=str,
         default="xformers_attn",
-        choices=["xformers_attn", "torch_attn", "custom_attn", "linear"],
+        choices=["xformers_attn", "torch_attn", "custom_attn", "linear_attn", "loop_linear_attn", "fast_linear_attn"],
         help="type of attention to use",
     )
     parser.add_argument(

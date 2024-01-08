@@ -1,4 +1,4 @@
-accum-freq: 1
+accum-freq: 2
 beta1: 0.9
 beta2: 0.95
 data-key: "json.gz"
@@ -12,7 +12,7 @@ grad-checkpointing: False
 grad-clip-norm: 1
 log-every-n-steps: 20
 model: "linear_1b"
-name: "linear_1b_pretrained"
+name: "linear_1b_scratch_lr3e-3"
 precision: "amp_bfloat16"
 report-to: "wandb"
 seed: 124
@@ -27,10 +27,10 @@ remote-sync: s3://tri-ml-datasets/openlm/tri/checkpoints/
 global-batch-size: 512
 fsdp-amp: False
 fsdp-pure-bf16: True
-lr: 3.e-5
-lr-cooldown-end: 1.e-5
-warmup: 500
+lr: 3.e-3
+lr-cooldown-end: 3.e-5
+warmup: 2000
 wd: 0.1
 z-loss-coefficient: 1.e-4
-pretrained: s3://tri-ml-sandbox-16011-us-east-1-datasets/sagemaker/achal.dave/openlm/achal-dave-openlm_2023-11-06-01-47-32-369/checkpoint/1b_1600b/checkpoints/epoch_64.pt
-load-not-strict: True
+# pretrained: s3://tri-ml-sandbox-16011-us-east-1-datasets/sagemaker/achal.dave/openlm/achal-dave-openlm_2023-11-06-01-47-32-369/checkpoint/1b_1600b/checkpoints/epoch_64.pt
+# load-not-strict: True

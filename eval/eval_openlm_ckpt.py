@@ -121,9 +121,9 @@ def main():
     state_dict = {x.replace("module.", ""): y for x, y in state_dict.items()}
     # Remove attention bias if it exists.
     # It is just a trick to make the model causal and not actually a learned parameter
-    for k in list(state_dict.keys()):
-        if k.endswith("attention.bias") or k.endswith("inv_freq"):
-            del state_dict[k]
+    # for k in list(state_dict.keys()):
+    #     if k.endswith("attention.bias") or k.endswith("inv_freq"):
+    #         del state_dict[k]
     open_lm.model.load_state_dict(state_dict)
     open_lm.model.eval()
 

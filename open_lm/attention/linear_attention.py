@@ -85,19 +85,16 @@ class LinearAttn(nn.Module):
         queries, keys, vals = self.in_proj(x).chunk(3, dim=-1)
 
         vals = vals.view(batchsize, seqlen, self.n_heads, self.head_dim)
+        queries = self._totrain_q_norm(queries).view(batchsize, seqlen, self.n_heads, int(self.head_dim * self.projection_factor))
+        keys = self._totrain_k_norm(keys).view(batchsize, seqlen, self.n_heads, int(self.head_dim * self.projection_factor))
 
-        queries = self._totrain_q_norm(queries).view(
-            batchsize, seqlen, self.n_heads * self.head_dim
-        )
-        keys = self._totrain_k_norm(keys).view(
-            batchsize, seqlen, self.n_heads * self.head_dim
-        )
         queries, keys, vals = self.pos_embed(
-            queries.view(batchsize, seqlen, self.n_heads, int(self.head_dim * self.projection_factor)),
-            keys.view(batchsize, seqlen, self.n_heads, int(self.head_dim * self.projection_factor)),
-            vals.view(batchsize, seqlen, self.n_heads, self.head_dim),
+            queries,
+            keys,
+            vals,
             offset=offset,
         )
+
         queries = F.relu(self._totrain_embed(queries.view(batchsize, seqlen, self.n_heads * self.head_dim))).view(batchsize, seqlen, self.n_heads, int(self.head_dim * self.projection_factor))
         keys = F.relu(self._totrain_embed(keys.view(batchsize, seqlen, self.n_heads * self.head_dim))).view(batchsize, seqlen, self.n_heads, int(self.head_dim * self.projection_factor))
 
