@@ -35,10 +35,19 @@ class LinearAttn(nn.Module):
         # )
         self._totrain_gn = nn.GroupNorm(num_groups=args.n_heads, num_channels=args.n_heads * self.head_dim, affine=False)
 
-        self._totrain_embed = nn.Linear(
-            args.n_heads * self.head_dim,
-            args.n_heads * int(projection_factor * self.head_dim),
+        dim_expansion = 4
+        self._totrain_embed_1 = nn.Linear(
+            self.head_dim,
+            int(projection_factor * self.head_dim * dim_expansion),
         )
+        self._totrain_embed_2 = nn.Linear(
+            int(projection_factor * self.head_dim * dim_expansion),
+            int(projection_factor * self.head_dim),
+        )
+        # self._totrain_embed = nn.Linear(
+        #     args.n_heads * self.head_dim,
+        #     args.n_heads * int(projection_factor * self.head_dim),
+        # )
         # self._totrain_q_embed = nn.Linear(
         #     args.n_heads * self.head_dim,
         #     args.n_heads * int(projection_factor * self.head_dim),
@@ -60,7 +69,7 @@ class LinearAttn(nn.Module):
         NormClass = get_norm_class(args.norm_name)
         self._totrain_q_norm = (
             NormClass(
-                self.n_heads * self.head_dim,
+                self.head_dim,
                 eps=args.norm_eps,
             )
             if self.apply_qk_norm
@@ -68,7 +77,7 @@ class LinearAttn(nn.Module):
         )
         self._totrain_k_norm = (
             NormClass(
-                self.n_heads * self.head_dim,
+                self.head_dim,
                 eps=args.norm_eps,
             )
             if self.apply_qk_norm
@@ -82,22 +91,23 @@ class LinearAttn(nn.Module):
 
     def _get_qkv(self, x: torch.Tensor, offset: int = 0):
         batchsize, seqlen, _ = x.shape
-        queries, keys, vals = self.in_proj(x).chunk(3, dim=-1)
 
-        vals = vals.view(batchsize, seqlen, self.n_heads, self.head_dim)
-        queries = self._totrain_q_norm(queries).view(batchsize, seqlen, self.n_heads, int(self.head_dim * self.projection_factor))
-        keys = self._totrain_k_norm(keys).view(batchsize, seqlen, self.n_heads, int(self.head_dim * self.projection_factor))
-
-        queries, keys, vals = self.pos_embed(
-            queries,
-            keys,
-            vals,
-            offset=offset,
+        queries, keys, vals = (
+            self.in_proj(x)
+            .view(batchsize, seqlen, self.n_heads, 3 * int(self.head_dim * self.projection_factor))
+            .transpose(2, 1)
+            .contiguous()
+            .chunk(3, dim=-1)
         )
 
-        queries = F.relu(self._totrain_embed(queries.view(batchsize, seqlen, self.n_heads * self.head_dim))).view(batchsize, seqlen, self.n_heads, int(self.head_dim * self.projection_factor))
-        keys = F.relu(self._totrain_embed(keys.view(batchsize, seqlen, self.n_heads * self.head_dim))).view(batchsize, seqlen, self.n_heads, int(self.head_dim * self.projection_factor))
+        vals = vals.view(batchsize, self.n_heads, seqlen, self.head_dim)
+        queries = self._totrain_q_norm(queries).view(batchsize, self.n_heads, seqlen, int(self.head_dim * self.projection_factor))
+        keys = self._totrain_k_norm(keys).view(batchsize, self.n_heads, seqlen, int(self.head_dim * self.projection_factor))
 
+        # queries = F.relu(self._totrain_embed(queries.view(batchsize, seqlen, self.n_heads * self.head_dim))).view(batchsize, seqlen, self.n_heads, int(self.head_dim * self.projection_factor))
+        # keys = F.relu(self._totrain_embed(keys.view(batchsize, seqlen, self.n_heads * self.head_dim))).view(batchsize, seqlen, self.n_heads, int(self.head_dim * self.projection_factor))
+        queries = self._totrain_embed_2(F.relu(self._totrain_embed_1(queries)))
+        keys = self._totrain_embed_2(F.relu(self._totrain_embed_1(keys)))
         # queries = (
         #     1 + self._totrain_q_embed(queries.view(batchsize, seqlen, self.n_heads * self.head_dim))
         # ) * queries.view(batchsize, seqlen, self.n_heads * self.head_dim)
@@ -105,9 +115,15 @@ class LinearAttn(nn.Module):
         #     batchsize, seqlen, self.n_heads * self.head_dim
         # )
 
-        queries = queries.transpose(1, 2)
-        keys = keys.transpose(1, 2) * self.qk_scale
-        vals = vals.transpose(1, 2)
+        queries, keys, vals = self.pos_embed(
+            queries,
+            keys,
+            vals,
+            offset=offset,
+            dim=2
+        )
+
+        keys = keys * self.qk_scale
         return queries, keys, vals
 
     def _output(self, output: torch.Tensor):

@@ -13,16 +13,22 @@ def rotate_half(x):
 
 
 @torch.jit.script
-def apply_rotary_pos_emb(x, cos, sin, offset: int = 0):
+def apply_rotary_pos_emb(x, cos, sin, offset: int = 0, dim: int = 1):
     # NOTE: This could probably be moved to Triton
     assert (
-        cos.shape[1] >= offset + x.shape[1]
+        cos.shape[1] >= offset + x.shape[dim]
     ), f"Offset and/or input sequence is too large,\
-        \n offset: {offset}, seq_len: {x.shape[1]}, max: {cos.shape[1]}"
+        \n offset: {offset}, seq_len: {x.shape[dim]}, max: {cos.shape[1]}"
 
     # Handle a possible sequence length mismatch in between q and k
-    cos_out = cos[:, offset : offset + x.shape[1], :, :]
-    sin_out = sin[:, offset : offset + x.shape[1], :, :]
+    cos_out = cos[:, offset : offset + x.shape[dim], :, :]
+    sin_out = sin[:, offset : offset + x.shape[dim], :, :]
+
+    if dim == 2:
+        cos_out = cos_out.reshape(1, 1, x.shape[dim], -1)
+        sin_out = sin_out.reshape(1, 1, x.shape[dim], -1)
+    else:
+        assert dim == 1, f"Rotary embeddings can only be applied to the sequence dimension, got {dim}"
 
     return (x * cos_out) + (rotate_half(x) * sin_out)
 
@@ -78,15 +84,15 @@ class RotaryEmbedding(torch.nn.Module):
             self._cos_cached = emb.cos()[None, :, None, :].to(dtype)
             self._sin_cached = emb.sin()[None, :, None, :].to(dtype)
 
-    def forward(self, q: torch.Tensor, k: torch.Tensor, offset: int = 0) -> Tuple[torch.Tensor, torch.Tensor]:
-        self._update_cos_sin_tables(k.shape[1] + offset, device=k.device, dtype=k.dtype)
+    def forward(self, q: torch.Tensor, k: torch.Tensor, offset: int = 0, dim: int = 1) -> Tuple[torch.Tensor, torch.Tensor]:
+        self._update_cos_sin_tables(k.shape[dim] + offset, device=k.device, dtype=k.dtype)
         return (
-            apply_rotary_pos_emb(q, self._cos_cached, self._sin_cached, offset),
-            apply_rotary_pos_emb(k, self._cos_cached, self._sin_cached, offset),
+            apply_rotary_pos_emb(q, self._cos_cached, self._sin_cached, offset, dim),
+            apply_rotary_pos_emb(k, self._cos_cached, self._sin_cached, offset, dim),
         )
 
 
 class RotaryWithCast(RotaryEmbedding):
-    def forward(self, q, k, v, offset: int = 0):
-        q, k = super().forward(q, k, offset)
+    def forward(self, q, k, v, offset: int = 0, dim: int = 1):
+        q, k = super().forward(q, k, offset, dim)
         return q.to(v.dtype), k.to(v.dtype), v
