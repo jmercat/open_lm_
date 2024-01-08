@@ -2,6 +2,7 @@ import torch
 
 MASK = torch.tril(torch.ones(1, 1, 1024, 1024, requires_grad=False), diagonal=0) == 0
 
+
 @torch.jit.script
 def linear_attn_func(q, k, v, causal: bool, qk_scale: float) -> torch.Tensor:
     assert causal, "Only causal attention is supported"
@@ -10,6 +11,7 @@ def linear_attn_func(q, k, v, causal: bool, qk_scale: float) -> torch.Tensor:
     lin_attention = lin_attention.masked_fill(mask, float(0.0))
     output = lin_attention @ v  # (B, nh, T, T) x (B, nh, T, h[s) -> (B, nh, T, hs)
     return output
+
 
 @torch.jit.script
 def loop_linear_attn_func(q, k, v, causal: bool, qk_scale: float, block_size: int = 512, mask=MASK) -> torch.Tensor:
