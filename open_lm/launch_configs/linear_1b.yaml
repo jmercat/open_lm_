@@ -1,4 +1,4 @@
-accum-freq: 2
+accum-freq: 1
 beta1: 0.9
 beta2: 0.95
 data-key: "json.gz"
@@ -22,6 +22,7 @@ wandb-project-name: "lm1"
 workers: 4
 logs: /opt/ml/checkpoints/
 remote-sync: s3://tri-ml-datasets/openlm/tri/checkpoints/
+qk-norm: True
 
 # Some important parameters, double checked with Mitchell:
 global-batch-size: 512

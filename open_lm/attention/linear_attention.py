@@ -105,13 +105,13 @@ class LinearAttn(nn.Module):
         #     batchsize, seqlen, self.n_heads * self.head_dim
         # )
 
-        queries = queries.transpose(1, 2)
-        keys = keys.transpose(1, 2) * self.qk_scale
-        vals = vals.transpose(1, 2)
+        queries = queries.transpose(1, 2).contiguous()
+        keys = keys.transpose(1, 2).contiguous() * self.qk_scale
+        vals = vals.transpose(1, 2).contiguous()
         return queries, keys, vals
 
     def _output(self, output: torch.Tensor):
-        output = output.permute(0, 2, 1, 3)
+        output = output.transpose(1, 2).contiguous()
         batchsize, seqlen = output.shape[:2]
         normed = self._totrain_gn(
             output.reshape(batchsize * seqlen, self.head_dim * self.n_heads)
