@@ -665,6 +665,7 @@ def main(args):
             resume=None,
             config=config,
         )
+        wandb.run.log_code(".", include_fn=lambda path: path.endswith(".py") or "open_lm/launch_configs" in path or "open_lm/model_configs" in path)
         if args.debug:
             wandb.watch(model, log="all")
         wandb.save(params_file)

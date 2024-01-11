@@ -4,7 +4,7 @@ from typing import Tuple
 import torch
 from torch.nn import functional as F
 import xformers.ops as xops
-from open_lm.attention.linear_kernel import linear_attn_func, loop_linear_attn_func
+from open_lm.attention.linear_kernel import linear_attn_func, loop_linear_attn_func, linear_quadratic_attn_func
 from open_lm.attention.triton_linear_kernel import triton_linear_attn_func
 from open_lm.attention import ATTN_ACTIVATIONS, ATTN_SEQ_SCALARS
 
@@ -16,8 +16,10 @@ def get_linear_attn_func(args, projection_factor=1.0):
     elif args.attn_params.name == "fast_linear_attn":
         assert projection_factor == 1, "fast_linear attention only supports projection_factor=1"
         return triton_linear_attn_func, do_forward_chunk_triton
+    elif args.attn_params.name == "linear_quadratic_attn":
+        return linear_quadratic_attn_func, do_forward_chunk_linear_quadratic
     else:
-        raise ValueError(f"Unknown attention function {args.attn_params.name}")
+        raise ValueError(f"Unknown linear attention function {args.attn_params.name}")
 
 
 def get_rectangular_mask(shape, q_seq_len, k_seq_len, device, dtype):
@@ -151,31 +153,55 @@ def get_attn_func(
 
 
 @torch.jit.script
-def do_forward_recurrent(queries, keys, vals, s) -> Tuple[torch.Tensor, torch.Tensor]:
+def do_forward_recurrent(queries, keys, vals, s, z) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
     s_n = s + keys.transpose(-1, -2) @ vals
+    if z is not None:
+        z_n = z + keys.sum(2)
+        norm = torch.clamp_min(torch.einsum("nhld, nhd->nhl()", queries, z_n), 1e-6)
+    else:
+        z_n = None
+        norm = 1
     output = queries @ s_n
-    return output, s_n
+    return output / norm, s_n, z_n
 
 
 @torch.jit.script
-def do_forward_chunk_linear(queries, keys, vals, s, causal: bool, qk_scale: float) -> Tuple[torch.Tensor, torch.Tensor]:
+def do_forward_chunk_linear(queries, keys, vals, s, z, causal: bool, qk_scale: float) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
     s_n = s + keys.transpose(-1, -2) @ vals
+    if z is not None:
+        z_n = z + keys.sum(2)
+        norm = torch.clamp_min(torch.einsum("nhld, nhd->nhl()", queries, z_n), 1e-6)
+    else:
+        z_n = None
+        norm = 1
     output = linear_attn_func(queries, keys, vals, causal, qk_scale)
     output = output + (queries @ s)
-    return output, s_n
+    return output / norm, s_n, z_n
 
 
 @torch.jit.script
-def do_forward_chunk_loop(queries, keys, vals, s, causal: bool, qk_scale: float) -> Tuple[torch.Tensor, torch.Tensor]:
+def do_forward_chunk_loop(queries, keys, vals, s, z, causal: bool, qk_scale: float) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
     s_n = s + keys.transpose(-1, -2) @ vals
+    if z is not None:
+        z_n = z + keys.sum(2)
+        norm = torch.clamp_min(torch.einsum("nhld, nhd->nhl()", queries, z_n), 1e-6)
+    else:
+        z_n = None
+        norm = 1
     output = linear_attn_func(queries, keys, vals, causal, qk_scale)
     output = output + (queries @ s)
-    return output, s_n
+    return output / norm, s_n, z_n
 
 
 @torch.jit.script
-def do_forward_chunk_triton(queries, keys, vals, s, causal: bool, qk_scale: float) -> Tuple[torch.Tensor, torch.Tensor]:
+def do_forward_chunk_triton(queries, keys, vals, s, z, causal: bool, qk_scale: float) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
     s_n = s + keys.transpose(-1, -2) @ vals
+    if z is not None:
+        z_n = z + keys.sum(2)
+        norm = torch.clamp_min(torch.einsum("nhld, nhd->nhl()", queries, z_n), 1e-6)
+    else:
+        z_n = None
+        norm = 1
     output = triton_linear_attn_func(queries, keys, vals, causal, qk_scale)
     output = output + (queries @ s)
-    return output, s_n
+    return output / norm, s_n, z_n
