@@ -88,15 +88,15 @@ class LinearAttn(nn.Module):
         queries = self._totrain_q_norm(queries).view(batchsize, seqlen, self.n_heads, int(self.head_dim * self.projection_factor))
         keys = self._totrain_k_norm(keys).view(batchsize, seqlen, self.n_heads, int(self.head_dim * self.projection_factor))
 
+        queries = F.relu(self._totrain_embed(queries.view(batchsize, seqlen, self.n_heads * self.head_dim))).view(batchsize, seqlen, self.n_heads, int(self.head_dim * self.projection_factor))
+        keys = F.relu(self._totrain_embed(keys.view(batchsize, seqlen, self.n_heads * self.head_dim))).view(batchsize, seqlen, self.n_heads, int(self.head_dim * self.projection_factor))
+
         queries, keys, vals = self.pos_embed(
             queries,
             keys,
             vals,
             offset=offset,
         )
-
-        queries = F.relu(self._totrain_embed(queries.view(batchsize, seqlen, self.n_heads * self.head_dim))).view(batchsize, seqlen, self.n_heads, int(self.head_dim * self.projection_factor))
-        keys = F.relu(self._totrain_embed(keys.view(batchsize, seqlen, self.n_heads * self.head_dim))).view(batchsize, seqlen, self.n_heads, int(self.head_dim * self.projection_factor))
 
         # queries = (
         #     1 + self._totrain_q_embed(queries.view(batchsize, seqlen, self.n_heads * self.head_dim))
@@ -142,14 +142,14 @@ class LinearAttn(nn.Module):
             output = self.forward_parallel(x, is_causal)
             kv_past = None
         elif past_key_value is None and use_cache:
-            output, s, z = self.forward_chunk(x, is_causal, None, None, 0)
-            past_key_value = (s, z, x.shape[1])
+            output, s = self.forward_chunk(x, is_causal, None, None, 0)
+            past_key_value = (s, x.shape[1])
         elif past_key_value is not None and use_cache and x.shape[1] == 1:
-            output, s, z = self.forward_recurrent(x, is_causal, past_key_value[0], past_key_value[1], past_key_value[2])
-            past_key_value = (s, z, past_key_value[2] + 1)
+            output, s = self.forward_recurrent(x, is_causal, past_key_value[0], past_key_value[1])
+            past_key_value = (s, past_key_value[2] + 1)
         elif past_key_value is not None and not use_cache:
-            output, s, z = self.forward_chunk(x, is_causal, past_key_value[0], past_key_value[1], past_key_value[2])
-            past_key_value = (s, z, past_key_value[2] + x.shape[1])
+            output, s = self.forward_chunk(x, is_causal, past_key_value[0], past_key_value[1])
+            past_key_value = (s, past_key_value[2] + x.shape[1])
         else:
             raise ValueError("Invalid combination of past_key_value and use_cache")
         return output, past_key_value
@@ -170,7 +170,6 @@ class LinearAttn(nn.Module):
         x: torch.Tensor,
         causal: bool,
         s: torch.Tensor,
-        z: torch.Tensor,
         offset: int,
     ):
         """
@@ -187,27 +186,19 @@ class LinearAttn(nn.Module):
                 device=x.device,
                 dtype=x.dtype,
             )
-            z = torch.zeros(
-                x.shape[0],
-                self.n_heads,
-                self.head_dim,
-                device=x.device,
-                dtype=x.dtype,
-            )
         one = x.shape[1]
         assert one == 1
         queries, keys, vals = self._get_qkv(x, offset)
 
-        output, s_n, z_n = do_forward_recurrent(queries, keys, vals, s, z)
+        output, s_n = do_forward_recurrent(queries, keys, vals, s)
 
-        return self._output(output), s_n, z_n
+        return self._output(output), s_n
 
     def forward_chunk(
         self,
         x: torch.Tensor,
         causal: bool,
         s: torch.Tensor,
-        z: torch.Tensor,
         offset: int,
     ):
         """
@@ -228,6 +219,6 @@ class LinearAttn(nn.Module):
         # self._set_mask(chunk, x.device)
         queries, keys, vals = self._get_qkv(x, offset)
 
-        output, s_n, z_n = self.do_forward_chunk(queries, keys, vals, s, z, causal, 1.0)
+        output, s_n = self.do_forward_chunk(queries, keys, vals, s, causal, 1.0)
 
-        return self._output(output), s_n, z_n
+        return self._output(output), s_n

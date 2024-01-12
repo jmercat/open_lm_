@@ -110,7 +110,7 @@ def add_model_args(parser):
         "--attn-name",
         type=str,
         default="xformers_attn",
-        choices=["xformers_attn", "torch_attn", "custom_attn", "linear_attn", "loop_linear_attn", "fast_linear_attn"],
+        choices=["xformers_attn", "torch_attn", "custom_attn", "linear_attn", "linear_quadratic_attn", "loop_linear_attn", "fast_linear_attn"],
         help="type of attention to use",
     )
     parser.add_argument(
@@ -486,6 +486,13 @@ def parse_args(args):
         type=str,
         default="open_lm_1b",
         help="Name of the model_config to use. Can also pass a custom json config.",
+    )
+    parser.add_argument(
+        "--only-train-keywords",
+        type=str,
+        nargs="+",
+        default=None,
+        help="Only train the layers containing the specified keywords.",
     )
     parser.add_argument(
         "--hf-model",

@@ -500,7 +500,7 @@ def main(args):
                 device_id=device,
                 mixed_precision=mp_policy,
                 cpu_offload=CPUOffload(offload_params=args.fsdp_cpu_offload),
-                use_orig_params=args.fsdp_use_orig_params,
+                use_orig_params=args.fsdp_use_orig_params or args.only_train_keywords,
                 limit_all_gathers=args.fsdp_limit_all_gathers,
                 **fsdp_kwargs,
             )
@@ -583,7 +583,14 @@ def main(args):
     if requires_training:
         named_parameters = list(model.named_parameters())
         no_decay_params = []  # to be potentially used later
-        params = [p for n, p in named_parameters if p.requires_grad]
+        if args.only_train_keywords is None:
+            params = [p for n, p in named_parameters if p.requires_grad]
+        else:
+            params = []
+            for name, p in named_parameters:
+                if p.requires_grad:
+                    if any(keyword in name for keyword in args.only_train_keywords):
+                        params.append(p)
 
         optimizer = optim.AdamW(
             [
