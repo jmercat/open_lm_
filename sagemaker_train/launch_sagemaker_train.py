@@ -176,7 +176,7 @@ def main_after_setup_move(args):
         image_uri=image,
         instance_count=args.instance_count,
         instance_type="local_gpu" if args.local else INSTANCE_MAPPER[args.instance_type],
-        train_use_spot_instances=args.spot_instance,
+        use_spot_instances=args.spot_instance,
         output_path=output_s3,
         job_name=job_name,
         checkpoint_s3_uri=None if args.local else f"{output_s3}/checkpoint",

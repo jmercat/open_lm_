@@ -591,7 +591,7 @@ def main(args):
                 if p.requires_grad:
                     if any(keyword in name for keyword in args.only_train_keywords):
                         params.append(p)
-
+            print(f"Only training params with keywords: {args.only_train_keywords}")
         optimizer = optim.AdamW(
             [
                 {"params": no_decay_params, "weight_decay": 0.0},
