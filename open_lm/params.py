@@ -253,9 +253,7 @@ def check_args(args):
     if args.experimental_meta_device:
         print("WARNING: Meta device initialization requested, but this is not currently fully tested.")
 
-
-def parse_args(args):
-    parser = argparse.ArgumentParser()
+def add_training_args(parser):
     parser.add_argument(
         "--train-data",
         type=str,
@@ -749,6 +747,10 @@ def parse_args(args):
         action="store_true",
         help="If set, allow model to do multiple data passes over our dataset, in order to reach the desired number of tokens.",
     )
+
+
+def parse_args(args):
+    parser = argparse.ArgumentParser()
 
     add_model_args(parser)
 

@@ -12,7 +12,7 @@ FROM 763104351884.dkr.ecr.${AWS_REGION}.amazonaws.com/pytorch-training:2.1.0-gpu
 # Remove the conda installed symlink for libcurl, which causes an error with curl.
 # Fixes the following error:
 # curl: /opt/conda/lib/libcurl.so.4: no version information available (required by curl)
-RUN rm /opt/conda/lib/libcurl.so.4
+RUN rm -f /opt/conda/lib/libcurl.so.4
 
 ENV PATH="/opt/ml/code:${PATH}"
 
@@ -21,14 +21,14 @@ ENV SAGEMAKER_SUBMIT_DIRECTORY /opt/ml/code
 
 # /opt/ml and all subdirectories are utilized by SageMaker, use the /code subdirectory to store your user code.
 COPY . /opt/ml/code/
-RUN rm /opt/ml/code/setup.py
+RUN rm -f /opt/ml/code/setup.py
 
 RUN pip install -r /opt/ml/code/requirements.txt
 RUN pip uninstall flash-attn -y
 RUN pip install flash-attn>=2.2
 # # Prevent sagemaker from installing requirements again.
 # RUN rm /opt/ml/code/setup.py
-RUN rm /opt/ml/code/requirements.txt
+RUN rm -f /opt/ml/code/requirements.txt
 
 # Defines a script entrypoint 
-ENV SAGEMAKER_PROGRAM open_lm/main.py
+# ENV SAGEMAKER_PROGRAM open_lm/main.py

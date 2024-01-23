@@ -11,3 +11,5 @@ wandb
 .pytest_cache
 .vscode
 .git
+tmp
+training/eval_data
