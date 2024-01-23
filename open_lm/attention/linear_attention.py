@@ -87,7 +87,7 @@ class LinearAttn(nn.Module):
         vals = vals.view(batchsize, seqlen, self.n_heads, self.head_dim)
         queries = self._totrain_q_norm(queries).view(batchsize, seqlen, self.n_heads, int(self.head_dim * self.projection_factor))
         keys = self._totrain_k_norm(keys).view(batchsize, seqlen, self.n_heads, int(self.head_dim * self.projection_factor))
-
+        
         queries = F.relu(self._totrain_embed(queries.view(batchsize, seqlen, self.n_heads * self.head_dim))).view(batchsize, seqlen, self.n_heads, int(self.head_dim * self.projection_factor))
         keys = F.relu(self._totrain_embed(keys.view(batchsize, seqlen, self.n_heads * self.head_dim))).view(batchsize, seqlen, self.n_heads, int(self.head_dim * self.projection_factor))
 
@@ -97,6 +97,7 @@ class LinearAttn(nn.Module):
             vals,
             offset=offset,
         )
+
 
         # queries = (
         #     1 + self._totrain_q_embed(queries.view(batchsize, seqlen, self.n_heads * self.head_dim))
@@ -142,16 +143,17 @@ class LinearAttn(nn.Module):
             output = self.forward_parallel(x, is_causal)
             kv_past = None
         elif past_key_value is None and use_cache:
-            output, s = self.forward_chunk(x, is_causal, None, None, 0)
+            output, s = self.forward_chunk(x, is_causal, None, 0)
             past_key_value = (s, x.shape[1])
         elif past_key_value is not None and use_cache and x.shape[1] == 1:
             output, s = self.forward_recurrent(x, is_causal, past_key_value[0], past_key_value[1])
-            past_key_value = (s, past_key_value[2] + 1)
-        elif past_key_value is not None and not use_cache:
+            past_key_value = (s, past_key_value[1] + 1)
+        elif past_key_value is not None and use_cache:
+            assert x.shape[0] == past_key_value[0].shape[0]
             output, s = self.forward_chunk(x, is_causal, past_key_value[0], past_key_value[1])
-            past_key_value = (s, past_key_value[2] + x.shape[1])
+            past_key_value = (s, past_key_value[1] + x.shape[1])
         else:
-            raise ValueError("Invalid combination of past_key_value and use_cache")
+            raise ValueError(f"Invalid combination of past_key_value (Is None: {past_key_value is None}) and use_cache ({use_cache}), for x.shape[1] = {x.shape[1]}")
         return output, past_key_value
 
     def forward_parallel(self, x: torch.Tensor, causal):

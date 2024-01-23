@@ -26,3 +26,5 @@ wikipedia
 ipython
 llm-foundry
 tensorboard
+lightning_attn
+triton==2.0.0

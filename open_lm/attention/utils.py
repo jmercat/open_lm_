@@ -4,20 +4,22 @@ from typing import Tuple
 import torch
 from torch.nn import functional as F
 import xformers.ops as xops
-from open_lm.attention.linear_kernel import linear_attn_func, loop_linear_attn_func, linear_quadratic_attn_func
+from open_lm.attention.linear_kernel import linear_attn_func, loop_linear_attn_func, linear_quadratic_attn_func, lightning_attn_func
 from open_lm.attention.triton_linear_kernel import triton_linear_attn_func
 from open_lm.attention import ATTN_ACTIVATIONS, ATTN_SEQ_SCALARS
 
-def get_linear_attn_func(args, projection_factor=1.0):
+def get_linear_attn_func(args, projection_factor=1.0, depth: int = None):
     if args.attn_params.name == "linear_attn":
         return linear_attn_func, do_forward_chunk_linear
     elif args.attn_params.name == "loop_linear_attn":
-        return loop_linear_attn_func, do_forward_chunk_loop
+        return partial(loop_linear_attn_func, block_size=args.attn_params.block_size), do_forward_chunk_loop
     elif args.attn_params.name == "fast_linear_attn":
         assert projection_factor == 1, "fast_linear attention only supports projection_factor=1"
         return triton_linear_attn_func, do_forward_chunk_triton
     elif args.attn_params.name == "linear_quadratic_attn":
         return linear_quadratic_attn_func, do_forward_chunk_linear_quadratic
+    elif args.attn_params.name == "lightning_attn":
+        return partial(lightning_attn_func, depth=depth), do_forward_chunk_linear
     else:
         raise ValueError(f"Unknown linear attention function {args.attn_params.name}")
 

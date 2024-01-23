@@ -436,6 +436,19 @@ def main(args):
         args.val_num_samples //= args.seq_len
 
     random_seed(args.seed, args.rank)
+    
+    if args.only_train_keywords is not None:
+        print(f"Only training params with keywords: {args.only_train_keywords}")
+        for name, p in model.named_parameters():
+            if p.requires_grad:
+                if any(keyword in name for keyword in args.only_train_keywords):
+                    print(f"Training param: {name}")
+                    print(f"because it contains one of the keywords: {args.only_train_keywords}")
+                    keyword = next(keyword for keyword in args.only_train_keywords if keyword in name)
+                    print(f"That keyword is: {keyword}")
+                    p.requires_grad = True
+                else:
+                    p.requires_grad = False
 
     if args.distributed:
         if args.fsdp:
@@ -591,6 +604,8 @@ def main(args):
                 if p.requires_grad:
                     if any(keyword in name for keyword in args.only_train_keywords):
                         params.append(p)
+                    else:
+                        p.requires_grad = False
             print(f"Only training params with keywords: {args.only_train_keywords}")
         optimizer = optim.AdamW(
             [
@@ -677,6 +692,11 @@ def main(args):
             wandb.watch(model, log="all")
         wandb.save(params_file)
         logging.debug("Finished loading wandb.")
+        trainable_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
+        non_trainable_params = sum(p.numel() for p in model.parameters() if not p.requires_grad)
+        print(f"Trainable params: {trainable_params:,}")
+        print(f"Non-trainable params: {non_trainable_params:,}")
+
 
     if not requires_training:
         if not args.resume:

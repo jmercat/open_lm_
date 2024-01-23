@@ -1,7 +1,60 @@
+import math
 import torch
+from lightning_attn.ops import lightning_attn_func as lightning_attn_ops
+from lightning_attn.ops import supports_dim
+from lightning_attn.utils import _build_slope_tensor
+
 
 MASK = torch.tril(torch.ones(1, 1, 1024, 1024, requires_grad=False), diagonal=0) == 0
 
+
+def no_slope_tensor(n_attention_heads: int, device: torch.device, dtype: torch.dtype):
+    # h, 1, 1
+    slopes = torch.zeros(n_attention_heads, 1, 1, device=device, dtype=dtype)
+
+    return slopes
+
+
+def depth_slope_tensor(n_attention_heads: int, depth: int, device: torch.device, dtype: torch.dtype):
+    if depth is None:
+        depth = 6
+    def get_slopes(n):
+        def get_slopes_power_of_2(n):
+            start = 2 ** (-(2 ** -(math.log2(n) - depth//2)))
+            ratio = start
+            return [start * ratio**i for i in range(n)]
+
+        if math.log2(n).is_integer():
+            return get_slopes_power_of_2(
+                n
+            )  # In the paper, we only train models that have 2^a heads for some a. This function has
+        else:  # some good properties that only occur when the input is a power of 2. To maintain that even
+            closest_power_of_2 = 2 ** math.floor(
+                math.log2(n)
+            )  # when the number of heads is not a power of 2, we use this workaround.
+            return (
+                get_slopes_power_of_2(closest_power_of_2)
+                + get_slopes(2 * closest_power_of_2)[0::2][: n - closest_power_of_2]
+            )
+
+    # h, 1, 1
+    slopes = torch.tensor(get_slopes(n_attention_heads), dtype=dtype, device=device).reshape(
+        n_attention_heads, 1, 
+    )
+
+    return slopes
+
+def lightning_attn_func(q, k, v, causal: bool, qk_scale: float, depth: int = None) -> torch.Tensor:
+    # q = torch.randn((b, h, n, d), dtype=dtype, device=device).requires_grad_()
+    # k = torch.randn((b, h, n, d), dtype=dtype, device=device).requires_grad_()
+    # v = torch.randn((b, h, n, e), dtype=dtype, device=device).requires_grad_()
+    d = q.shape[-1]
+    if d not in supports_dim:
+        raise ValueError(f"Unsupported dim: {d}")
+    h = q.shape[1]
+    s = depth_slope_tensor(h, depth, q.device, q.dtype)
+    # s = no_slope_tensor(h, q.device, q.dtype)
+    return lightning_attn_ops(q, k, v, s)
 
 @torch.jit.script
 def linear_attn_func(q, k, v, causal: bool, qk_scale: float) -> torch.Tensor:
@@ -10,6 +63,8 @@ def linear_attn_func(q, k, v, causal: bool, qk_scale: float) -> torch.Tensor:
     mask = torch.tril(torch.ones_like(lin_attention[:1, :1]), diagonal=0) == 0
     lin_attention = lin_attention.masked_fill(mask, float(0.0))
     output = lin_attention @ v  # (B, nh, T, T) x (B, nh, T, h[s) -> (B, nh, T, hs)
+    # norm = torch.clamp_min(torch.einsum("nhld, nhld->nhl", q, k.cumsum(2)), 1e-6)
+    # return output / norm.unsqueeze(-1)
     return output
 
 
@@ -23,10 +78,14 @@ def linear_quadratic_attn_func(q, k, v, causal: bool, qk_scale: float):
     # decrease the complexity
     # The softmax Taylor approximation to
     # the second order makes the complexity l*d^3 instead of l*d^2
-    lin_attention = lin_attention.masked_fill(mask, float(0.0))
+    if causal:
+        lin_attention = lin_attention.masked_fill(mask, float(0.0))
 
-    output = (lin_attention + 0.5 * lin_attention * lin_attention) @ v
-
+    quad_lin_attention = lin_attention * lin_attention
+    # quad_lin_attention = (1.0 + 0.5 * lin_attention) * lin_attention
+    output = quad_lin_attention @ v
+    # norm = torch.clamp_min(quad_lin_attention.sum(-1), 1e-6)
+    # return output / norm.unsqueeze(-1)
     return output
 
 

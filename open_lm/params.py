@@ -110,8 +110,14 @@ def add_model_args(parser):
         "--attn-name",
         type=str,
         default="xformers_attn",
-        choices=["xformers_attn", "torch_attn", "custom_attn", "linear_attn", "linear_quadratic_attn", "loop_linear_attn", "fast_linear_attn"],
+        choices=["xformers_attn", "torch_attn", "custom_attn", "linear_attn", "linear_quadratic_attn", "loop_linear_attn", "fast_linear_attn", "lightning_attn"],
         help="type of attention to use",
+    )
+    parser.add_argument(
+        "--attn-block-size",
+        type=int,
+        default=256,
+        help="block size for loop_linear_attn",
     )
     parser.add_argument(
         "--attn-activation",
@@ -188,7 +194,6 @@ def maybe_load_config(parser, args):
         updated_args[config_key] = config_value
 
     return updated_args
-
 
 def check_args(args):
     
@@ -748,10 +753,10 @@ def add_training_args(parser):
         help="If set, allow model to do multiple data passes over our dataset, in order to reach the desired number of tokens.",
     )
 
-
 def parse_args(args):
     parser = argparse.ArgumentParser()
-
+    
+    add_training_args(parser)
     add_model_args(parser)
 
     config = maybe_load_config(parser, args)
@@ -763,6 +768,62 @@ def parse_args(args):
 
     check_args(args)
     
+    print(f"Dataset manifest: {args.dataset_manifest=}")
+    if not isinstance(args.dataset_manifest, list):
+        args.dataset_manifest = [args.dataset_manifest]
+        
+    if args.only_train_keywords is not None and  not isinstance(args.only_train_keywords, list):
+        args.only_train_keywords = (args.only_train_keywords,)
+
+    # basic error checks
+    # TODO: move all error checking we can do after argparse to a seperate function
+    if args.dataset_type == "synthetic":
+        assert args.train_data is None, "--train-data must not be specified if --dataset-type='synthetic'"
+        assert args.dataset_manifest is None, "--dataset-manifest must not be specified if --dataset-type='synthetic'"
+
+    if args.val_data is not None and args.global_val_batch_size is None:
+        # Make sure that val batch size is set to micro batch size
+        args.global_val_batch_size = args.global_batch_size // args.accum_freq
+
+    if args.attn_name == "custom_attn":
+        assert (
+            args.attn_activation is not None
+            and args.attn_seq_scalar is not None
+            and args.attn_seq_scalar_alpha is not None
+        ), "must provide attn-activation, attn-seq-scalar, attn-seq-scalar-alpha to use non-linear-attn"
+    elif args.attn_name == "loop_linear_attn":
+        assert(
+            args.attn_block_size is not None
+        ), "must provide attn-block-size to use loop-linear-attn"
+    else:
+        assert (
+            args.attn_activation is None and args.attn_seq_scalar is None and args.attn_seq_scalar_alpha is None
+        ), "attn-activation, attn-seq-scalar, attn-seq-scalar-alpha must be None unless using non-linear-attn"
+
+    if args.train_data is not None and args.train_data[0] == "openlm_mix_tri_s3":
+        args.train_data = [
+            "pipe:aws s3 cp s3://tri-ml-datasets/openlm/data/rpj_tokenized_upsampled_eleutherai/shard_{00000000..00099999}.tar -",
+            "pipe:aws s3 cp s3://tri-ml-datasets/openlm/data/2T_no_rpj_tokenized_upsampled_25k_shard/shard_{00000000..00024999}.tar -",
+        ]
+    elif args.train_data is not None and args.train_data[0] == "openlm_code_mix_tri_s3":
+        args.train_data = [
+            "pipe:aws s3 cp s3://tri-ml-datasets/starcoder/ray_tokenized_renamed/{0000001..0052911}.tar -",
+            "pipe:aws s3 cp s3://tri-ml-datasets/openlm/data/rpj_tokenized_upsampled_eleutherai/shard_{00000000..00099999}.tar -",
+            "pipe:aws s3 cp s3://tri-ml-datasets/openlm/data/2T_no_rpj_tokenized_upsampled_25k_shard/shard_{00000000..00024999}.tar -",
+        ]
+        print(f"Using {args.train_data=}")
+    elif args.train_data is not None and args.train_data[0] == "stack_16k":
+        args.train_data = [
+            "pipe:aws s3 cp s3://tri-ml-datasets/the_stack_full_ray_tokenized_parquet2jsonl_seqlen_16384/{00000001..00033459}.tar -"
+        ]
+    elif args.train_data is not None and args.train_data[0] == "rpj_32k":
+        args.train_data = [
+            "pipe:aws s3 cp s3://tri-ml-datasets/nlp_datasets/red_pajama_ray_tokenized_32k_smallsubset/{00000001..00001797}.tar -"
+        ]
+    if args.train_data_mix_weights is not None:
+        args.train_data_mix_weights = [float(x) for x in args.train_data_mix_weights.split("::")]
+        print(f"Using {args.train_data_mix_weights=}")
+
     return args
 
 
@@ -812,6 +873,7 @@ class AttnParams:
     activation: str = "softmax"
     seq_scalar: str = "none"
     seq_scalar_alpha: float = 1.0
+    block_size: int = 256
 
 
 # args and default params follow llama (except with LayerNorm instead of RmsNorm)
@@ -879,6 +941,7 @@ def create_params(args):
                 cfg.get("args.attn_activation", args.attn_activation),
                 cfg.get("args.attn_seq_scalar", args.attn_seq_scalar),
                 cfg.get("args.attn_seq_scalar_alpha", args.attn_seq_scalar_alpha),
+                # cfg.get("attn_block_size", args.attn_block_size),
             ),
             apply_qk_norm=cfg.get("qk_norm", args.qk_norm),
             positional_embedding_type=cfg.get("positional_embedding_type", args.positional_embedding_type),

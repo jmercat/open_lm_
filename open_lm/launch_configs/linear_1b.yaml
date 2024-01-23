@@ -1,23 +1,23 @@
-accum-freq: 8
+accum-freq: 1
 beta1: 0.9
 beta2: 0.95
 data-key: "json.gz"
 dataset-resampled: False
 delete-previous-checkpoint: False
 # Total 25B * 64 = 1.6T tokens
-epochs: 5
+epochs: 100
 fsdp: True
 fsdp-limit-all-gathers: True
 grad-checkpointing: False
 grad-clip-norm: 1
 log-every-n-steps: 20
 model: "linear_1b"
-name: "linear_1b_test_scratch"
+name: "linear_1b_lightning_decay_scratch"
 precision: "amp_bfloat16"
 report-to: "wandb"
 seed: 124
 dataset-manifest: ["s3://tri-ml-datasets/openlm/dcnlp/datasets/rpj_lmdata_do_sample_weight_fix_try2/manifest.jsonl"]
-train-num-samples: 1_000_000_000
+train-num-samples: 1_450_000_000
 wandb-project-name: "lm1"
 workers: 4
 logs: /opt/ml/checkpoints/
@@ -29,12 +29,12 @@ qk-norm: True
 global-batch-size: 512
 fsdp-amp: True
 fsdp-pure-bf16: False
-lr: 3.e-4
+lr: 5.e-5
 lr-cooldown-end: 1.e-5
 warmup: 2000
 wd: 0.1
 z-loss-coefficient: 1.e-4
-# pretrained: s3://tri-ml-datasets/openlm/tri/checkpoints/linear_1b_trainonlynew_lr5e-5/checkpoints/epoch_7.pt
+# pretrained: s3://tri-ml-datasets/openlm/tri/checkpoints/linear_1b_trainonly_/checkpoints/epoch_7.pt
 # # Fine-tuned for qk-norm on 10b tokens, getting 60.81 on HellaSwag instead of 61.41
 # pretrained: s3://tri-ml-datasets/openlm/tri/checkpoints/openlm_1b_finetune_qknorm/checkpoints/epoch_4.pt
 # pretrained: s3://tri-ml-sandbox-16011-us-east-1-datasets/sagemaker/achal.dave/openlm/achal-dave-openlm_2023-11-06-01-47-32-369/checkpoint/1b_1600b/checkpoints/epoch_64.pt

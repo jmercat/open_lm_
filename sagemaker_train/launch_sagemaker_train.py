@@ -50,7 +50,7 @@ def get_image(user, instance_type, build_type=None, profile="default", region="u
         commands = [
             # Log in to Sagemaker account to get image.
             f"{login_cmd} 763104351884.dkr.ecr.{region}.amazonaws.com",
-            f"docker build --progress=plain -f {dockerfile_base} --build-arg AWS_REGION={region} -t {algorithm_name} .",
+            f"DOCKER_BUILDKIT=1 docker build --progress=plain -f {dockerfile_base} --build-arg AWS_REGION={region} -t {algorithm_name} .",
             f"docker tag {algorithm_name} {fullname}",
             f"{login_cmd} {fullname}",
             (
@@ -168,7 +168,8 @@ def main_after_setup_move(args):
     output_s3 = os.path.join(output_root, job_name)
 
     estimator = PyTorch(
-        entry_point="open_lm/main.py",
+        entry_point="main.py",
+        source_dir="open_lm/",
         sagemaker_session=sagemaker_session,
         base_job_name=base_job_name,
         hyperparameters={"config": args.cfg_path},
