@@ -1,0 +1,39 @@
+accum-freq: 2
+beta1: 0.9
+beta2: 0.95
+data-key: "json"
+dataset-resampled: True
+delete-previous-checkpoint: False
+# Total 25B * 64 = 1.6T tokens
+epochs: 10
+fsdp: True
+fsdp-limit-all-gathers: True
+grad-checkpointing: True
+grad-clip-norm: 1
+log-every-n-steps: 20
+model: "open_lm_1b_long"
+name: "open_lm_1b_extend_32k"
+precision: "amp_bfloat16"
+report-to: "wandb"
+seed: 124
+dataset-manifest: ["s3://tri-ml-datasets/nlp_datasets/red_pajama_ray_tokenized_32k_smallsubset/manifest.jsonl"]
+train-num-samples: 1_000_000_000
+wandb-project-name: "lm1"
+workers: 4
+
+logs: /opt/ml/checkpoints/
+remote-sync: s3://tri-ml-datasets/openlm/tri/checkpoints/
+qk-norm: True
+ignore-parse-errors: True
+
+# Some important parameters, double checked with Mitchell:
+global-batch-size: 32 
+fsdp-amp: True
+fsdp-pure-bf16: False
+lr: 5.e-5
+lr-cooldown-end: 1.e-5
+warmup: 2000
+wd: 0.1
+z-loss-coefficient: 1.e-4
+pretrained: s3://tri-ml-sandbox-16011-us-east-1-datasets/sagemaker/achal.dave/openlm/achal-dave-openlm_2023-11-06-01-47-32-369/checkpoint/1b_1600b/checkpoints/epoch_64.pt
+load-not-strict: False
