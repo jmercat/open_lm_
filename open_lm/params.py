@@ -63,6 +63,12 @@ def add_model_args(parser):
         help="Type of positional embedding to use. This might be overridden by the model config.",
     )
     parser.add_argument(
+        "--rotary-base-frequency",
+        type=int,
+        default=10000,
+        help="Base frequency for rotary positional embeddings. This might be overridden by the model config.",
+    )   
+    parser.add_argument(
         "--moe-freq",
         type=int,
         default=0,
@@ -899,6 +905,7 @@ class Params:
     moe_freq: int = 0
     positional_embedding_type: str = "rotary"
     ffn_type: str = "swiglu"
+    rotary_base_frequency: int = 10000
 
 
 def create_params(args):
@@ -945,6 +952,7 @@ def create_params(args):
             ),
             apply_qk_norm=cfg.get("qk_norm", args.qk_norm),
             positional_embedding_type=cfg.get("positional_embedding_type", args.positional_embedding_type),
+            rotary_base_frequency=cfg.get("rotary_base_frequency", args.rotary_base_frequency),
             ffn_type=cfg.get("ffn_type", args.ffn_type),
             moe_num_experts=cfg.get("moe_num_experts", args.moe_num_experts),
             moe_loss_weight=cfg.get("moe_loss_weight", args.moe_loss_weight),

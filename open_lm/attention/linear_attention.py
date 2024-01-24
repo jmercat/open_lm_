@@ -98,7 +98,6 @@ class LinearAttn(nn.Module):
             offset=offset,
         )
 
-
         # queries = (
         #     1 + self._totrain_q_embed(queries.view(batchsize, seqlen, self.n_heads * self.head_dim))
         # ) * queries.view(batchsize, seqlen, self.n_heads * self.head_dim)
