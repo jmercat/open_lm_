@@ -56,6 +56,7 @@ def lightning_attn_func(q, k, v, causal: bool, qk_scale: float, depth: int = Non
     # s = no_slope_tensor(h, q.device, q.dtype)
     return lightning_attn_ops(q, k, v, s)
 
+
 @torch.jit.script
 def linear_attn_func(q, k, v, causal: bool, qk_scale: float) -> torch.Tensor:
     assert causal, "Only causal attention is supported"

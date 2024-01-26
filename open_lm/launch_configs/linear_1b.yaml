@@ -1,4 +1,4 @@
-accum-freq: 8
+accum-freq: 16
 beta1: 0.9
 beta2: 0.95
 data-key: "json.gz"

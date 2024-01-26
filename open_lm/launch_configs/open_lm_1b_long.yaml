@@ -1,8 +1,8 @@
-accum-freq: 2
+accum-freq: 1
 beta1: 0.9
 beta2: 0.95
 data-key: "json"
-dataset-resampled: True
+dataset-resampled: False
 delete-previous-checkpoint: False
 # Total 25B * 64 = 1.6T tokens
 epochs: 10
@@ -12,7 +12,7 @@ grad-checkpointing: True
 grad-clip-norm: 1
 log-every-n-steps: 20
 model: "open_lm_1b_long"
-name: "open_lm_1b_extend_32k"
+name: "open_lm_1b_extend_32k_lr3e-4"
 precision: "amp_bfloat16"
 report-to: "wandb"
 seed: 124
@@ -26,14 +26,14 @@ remote-sync: s3://tri-ml-datasets/openlm/tri/checkpoints/
 qk-norm: True
 ignore-parse-errors: True
 
-# Some important parameters, double checked with Mitchell:
 global-batch-size: 32 
 fsdp-amp: True
 fsdp-pure-bf16: False
-lr: 5.e-5
+lr: 3.e-4
 lr-cooldown-end: 1.e-5
 warmup: 2000
 wd: 0.1
 z-loss-coefficient: 1.e-4
+fsdp-use-orig-params: True
 pretrained: s3://tri-ml-sandbox-16011-us-east-1-datasets/sagemaker/achal.dave/openlm/achal-dave-openlm_2023-11-06-01-47-32-369/checkpoint/1b_1600b/checkpoints/epoch_64.pt
-load-not-strict: False
+load-not-strict: True

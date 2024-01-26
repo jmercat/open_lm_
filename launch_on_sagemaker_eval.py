@@ -71,6 +71,9 @@ def main_wrapper():
     params.update(
         {
             "batch_size": batch_size,
+            "val_batch_size": batch_size,
+            "global_batch_size": batch_size*params.get("accum_freq", 1),
+            "global_val_batch_size": batch_size*params.get("accum_freq", 1),
             "fsdp_amp": False,
             "precision": "float32",
             "val_data": "/opt/ml/code/training/eval_data/open_lm_val/shard_00000000.tar",
@@ -78,6 +81,7 @@ def main_wrapper():
             "wandb": False,
             "config": f"eval/sagemaker_scripts/model_configs/{params_name}",
             "seq_len": 2048,
+            "load_not_strict": True,
         }
     )
 
