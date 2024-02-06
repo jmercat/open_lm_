@@ -244,7 +244,7 @@ def log_num_checkpoints(total_steps, args):
         logging.info("Precounting number of steps / tokens seen per checkpoint:")
 
     while steps_done < total_steps:
-        print(f"Dataset manifest: {args.dataset_manifest}")
+        # print(f"Dataset manifest: {args.dataset_manifest}")
         _, num_samples_per_source, next_shard_per_source = get_string_for_epoch(
             args.train_num_samples,
             next_shard_per_source,
@@ -392,14 +392,14 @@ def _single_epoch_string(
                 "data being skipped, and inaccurate mixing). It is STRONGLY advised to combine into one source."
             )
 
-    for path in paths:
-        num_small_shards = count_small_shards(path)
-        if num_small_shards > 0:
-            logging.warning(
-                f"Source defined by {path} contains {num_small_shards} shards that are smaller than 90% the size of "
-                f"the largest shard. These shards might cause deterioration in performance, with more samples being "
-                f"skipped than necessary. It is advised to make the shards more uniform."
-            )
+    # for path in paths:
+    #     num_small_shards = count_small_shards(path)
+        # if num_small_shards > 0:
+        #     logging.warning(
+        #         f"Source defined by {path} contains {num_small_shards} shards that are smaller than 90% the size of "
+        #         f"the largest shard. These shards might cause deterioration in performance, with more samples being "
+        #         f"skipped than necessary. It is advised to make the shards more uniform."
+        #     )
 
     if weights is None:
         weights = [1.0 / num_sources for _ in range(num_sources)]

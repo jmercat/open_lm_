@@ -1,7 +1,7 @@
 ARG AWS_REGION
 
 # SageMaker PyTorch image
-FROM 763104351884.dkr.ecr.${AWS_REGION}.amazonaws.com/pytorch-training:2.1.0-gpu-py310-cu121-ubuntu20.04-sagemaker
+FROM 124224456861.dkr.ecr.us-east-1.amazonaws.com/rpshah-train-pt2.1:latest
 
 # Run custom installation of libraries
 # RUN pip install xxx
@@ -32,9 +32,11 @@ RUN pip install triton-nightly==2.1.0.dev20230728172942 --index-url https://aiin
 RUN git clone https://github.com/OpenNLPLab/lightning-attention.git
 RUN cd lightning-attention && pip install -e .
 
+RUN pip install mamba-ssm
+
 # # Prevent sagemaker from installing requirements again.
 # RUN rm /opt/ml/code/setup.py
 RUN rm -f /opt/ml/code/requirements.txt
 
 # Defines a script entrypoint 
-# ENV SAGEMAKER_PROGRAM open_lm/main.py
+ENV SAGEMAKER_PROGRAM open_lm/main.py

@@ -1,8 +1,7 @@
 import math
 import torch
-from lightning_attn.ops import lightning_attn_func as lightning_attn_ops
-from lightning_attn.ops import supports_dim
-from lightning_attn.utils import _build_slope_tensor
+from lightning_attn import lightning_attn_func as lightning_attn_ops
+from lightning_attn import linear_attn as linear_attn_decay_ops
 
 
 MASK = torch.tril(torch.ones(1, 1, 1024, 1024, requires_grad=False), diagonal=0) == 0
@@ -39,26 +38,52 @@ def depth_slope_tensor(n_attention_heads: int, depth: int, device: torch.device,
 
     # h, 1, 1
     slopes = torch.tensor(get_slopes(n_attention_heads), dtype=dtype, device=device).reshape(
-        n_attention_heads, 1, 
+        n_attention_heads, 1,
     )
 
     return slopes
 
 def lightning_attn_func(q, k, v, causal: bool, qk_scale: float, depth: int = None) -> torch.Tensor:
+    """
+    This is the lightning attention function, which is a kernel linear approximation of the softmax function 
+    Almost the same as linear_attn_func but using the triton kernel from lightning_attn and a decaying factor (from RetNet paper https://arxiv.org/pdf/2307.08621.pdf)
+    as defined by the depth_slope_tensor function (using no_slope_tensor is equivalent to linear_attn_func).
+    Args:
+        q: queries, shape (batch_size, num_heads, seq_len, dim_qk)
+        k: keys, shape (batch_size, num_heads, seq_len, dim_qk)
+        v: values, shape (batch_size, num_heads, seq_len, dim_v)
+        causal: whether to apply a causal mask
+        qk_scale: scale factor for queries and keys
+        depth: (optional) depth of the model, used to compute the slope tensor
+    """
     # q = torch.randn((b, h, n, d), dtype=dtype, device=device).requires_grad_()
     # k = torch.randn((b, h, n, d), dtype=dtype, device=device).requires_grad_()
     # v = torch.randn((b, h, n, e), dtype=dtype, device=device).requires_grad_()
-    d = q.shape[-1]
-    if d not in supports_dim:
-        raise ValueError(f"Unsupported dim: {d}")
     h = q.shape[1]
     s = depth_slope_tensor(h, depth, q.device, q.dtype)
     # s = no_slope_tensor(h, q.device, q.dtype)
     return lightning_attn_ops(q, k, v, s)
 
 
+# @torch.jit.script
+def linear_attn_decay_func(q, k, v, causal: bool, qk_scale: float, depth: int = None) -> torch.Tensor:
+    h = q.shape[1]
+    s = depth_slope_tensor(h, depth, q.device, q.dtype)
+    return linear_attn_decay_ops(q, k, v, s)
+
+
 @torch.jit.script
 def linear_attn_func(q, k, v, causal: bool, qk_scale: float) -> torch.Tensor:
+    """
+    This is the linear attention function, which is a kernel linear approximation of the softmax function.
+
+    Args:
+        q: queries, shape (batch_size, num_heads, seq_len, dim_qk)
+        k: keys, shape (batch_size, num_heads, seq_len, dim_qk)
+        v: values, shape (batch_size, num_heads, seq_len, dim_v)
+        causal: whether to apply a causal mask
+        qk_scale: scale factor for queries and keys
+    """
     assert causal, "Only causal attention is supported"
     lin_attention = q @ (k.transpose(-2, -1) * qk_scale)
     mask = torch.tril(torch.ones_like(lin_attention[:1, :1]), diagonal=0) == 0
@@ -71,6 +96,16 @@ def linear_attn_func(q, k, v, causal: bool, qk_scale: float) -> torch.Tensor:
 
 @torch.jit.script
 def linear_quadratic_attn_func(q, k, v, causal: bool, qk_scale: float):
+    """
+    This is the quadratic attention function, which is a kernel quadratic approximation of the softmax function.
+
+    Args:
+        q: queries, shape (batch_size, num_heads, seq_len, dim_qk)
+        k: keys, shape (batch_size, num_heads, seq_len, dim_qk)
+        v: values, shape (batch_size, num_heads, seq_len, dim_v)
+        causal: whether to apply a causal mask
+        qk_scale: scale factor for queries and keys
+    """
     lin_attention = q @ (k.transpose(-2, -1) * qk_scale)
     mask = torch.tril(torch.ones_like(lin_attention[:1, :1]), diagonal=0) == 0
 
@@ -90,7 +125,7 @@ def linear_quadratic_attn_func(q, k, v, causal: bool, qk_scale: float):
     return output
 
 
-@torch.jit.script
+# @torch.jit.script
 def loop_linear_attn_func(q, k, v, causal: bool, qk_scale: float, block_size: int = 512, mask=MASK) -> torch.Tensor:
     assert causal, "Only causal attention is supported"
     batch_size, num_heads, seqlen, head_dim = q.shape

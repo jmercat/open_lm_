@@ -42,7 +42,7 @@ from ray.data.context import DataContext
 from ray.data.datasource import Datasource, ReadTask
 from ray.runtime_context import RuntimeContext
 from tqdm import tqdm
-from transformers import GPTNeoXTokenizerFast
+from transformers import GPTNeoXTokenizerFast, LlamaTokenizerFast
 
 import logging
 
@@ -72,6 +72,10 @@ def load_from_yaml(filename):
         return Sources.UNKNOWN
 
     def get_sampling_frequency_dynamic(self, key):
+        print(f"key is {key}")
+        print(f"source is {self.get_source(key)}")
+        print(f"sampilng frequencies {SAMPLING_FREQUENCIES}")
+        print(f"source is {self.get_source(key)}")
         return SAMPLING_FREQUENCIES[self.get_source(key)]
 
     Sources.get_source = classmethod(get_source_dynamic)
@@ -438,6 +442,9 @@ def load_tokenizer(tokenizer):
     if tokenizer == "EleutherAI/gpt-neox-20b":
         enc = GPTNeoXTokenizerFast.from_pretrained("EleutherAI/gpt-neox-20b")
         return (lambda x: enc(x).input_ids, enc.vocab_size)
+    elif "llama" in tokenizer:
+        enc = LlamaTokenizerFast.from_pretrained(tokenizer)
+        return (lambda x: enc(x).input_ids, enc.vocab_size)
     else:
         raise ValueError(f"Unknown Tokenizer: {tokenizer}")
 
@@ -528,7 +535,7 @@ def main(args):
         "--output",
         help="output path",
         type=str,
-        required=True
+        required=True,
         # e.g s3://dcnlp-data/rpj_tokenized_upsampled_eleutherai_deduplicated/
     )
     parser.add_argument("--content_key", type=str, default="text")

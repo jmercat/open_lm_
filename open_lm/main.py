@@ -131,7 +131,14 @@ def load_model(args, model):
         # loading a bare (model only) checkpoint for fine-tune or evaluation
         start_epoch, global_step = 0, 0
         pretrained_seed = None
-        model.load_state_dict(checkpoint, strict=not args.load_not_strict)
+        if "state_dict" in checkpoint:
+            sd = checkpoint["state_dict"]
+            global_step = checkpoint.get("step", None)
+            if next(iter(sd.items()))[0].startswith("module"):
+                sd = {k[len("module.") :]: v for k, v in sd.items()}
+            model.load_state_dict(sd, strict=not args.load_not_strict)
+        else:
+            model.load_state_dict(checkpoint, strict=not args.load_not_strict)
         logging.info(f"=> loaded checkpoint '{args.resume}' (epoch {start_epoch})")
     return start_epoch, global_step, pretrained_seed
 
@@ -676,9 +683,12 @@ def main(args):
         logging.debug("Starting wandb.")
         config = deepcopy(args)
         config = vars(config)
-        config.update(vars(create_params(args)))
-        config["attn_params"] = vars(config["attn_params"])
-        config["attn_name"] = config["attn_params"]["name"]
+        try:
+            config.update(vars(create_params(args)))
+            config["attn_params"] = vars(config["attn_params"])
+            config["attn_name"] = config["attn_params"]["name"]
+        except:
+            pass
         wandb.init(
             project=args.wandb_project_name,
             name=args.name,

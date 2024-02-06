@@ -43,8 +43,14 @@ class RelativeBiasEncoding(torch.nn.Module):
             k.shape[1] + offset, device=k.device, dtype=k.dtype
         )
         batch, seq_len, head_dim, _ = q.shape
-        q = torch.cat([q[..., :-2], self._cos_cached_q[:, offset:offset + q.shape[1]].expand(batch, seq_len, head_dim, 1), self._sin_cached_q[:, offset:offset + q.shape[1]].expand(batch, seq_len, head_dim, 1)], dim=-1)
-        k = torch.cat([k[..., :-2], self._cos_cached_k[:, offset:offset + k.shape[1]].expand(batch, seq_len, head_dim, 1), self._sin_cached_k[:, offset:offset + k.shape[1]].expand(batch, seq_len, head_dim, 1)], dim=-1)
+        amplitude_qk = torch.sigmoid((q[..., -2:]*k[..., -2:]).sum(dim=-1, keepdim=True))
+        # amplitude_qk = 10
+        cos_q = self._cos_cached_q[:, offset:offset + q.shape[1]].expand(batch, seq_len, head_dim, 1) * amplitude_qk
+        sin_q = self._sin_cached_q[:, offset:offset + q.shape[1]].expand(batch, seq_len, head_dim, 1) * amplitude_qk
+        cos_k = self._cos_cached_k[:, offset:offset + k.shape[1]].expand(batch, seq_len, head_dim, 1) * amplitude_qk
+        sin_k = self._cos_cached_k[:, offset:offset + k.shape[1]].expand(batch, seq_len, head_dim, 1) * amplitude_qk
+        q = torch.cat([q[..., :-2], cos_q, sin_q], dim=-1)
+        k = torch.cat([k[..., :-2], cos_k, sin_k], dim=-1)
 
         return q, k
 

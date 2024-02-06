@@ -115,7 +115,7 @@ def main():
     if "gpt-neox-20b" in args.tokenizer:
         tokenizer = GPTNeoXTokenizerFast.from_pretrained("EleutherAI/gpt-neox-20b")
     elif "llama" in args.tokenizer:
-        tokenizer = LlamaTokenizerFast.from_pretrained(args.tokenizer)
+        tokenizer = LlamaTokenizerFast.from_pretrained("args.tokenizer")
 
     state_dict = checkpoint["state_dict"]
     state_dict = {x.replace("module.", ""): y for x, y in state_dict.items()}

@@ -4,7 +4,7 @@ from typing import Tuple
 import torch
 from torch.nn import functional as F
 import xformers.ops as xops
-from open_lm.attention.linear_kernel import linear_attn_func, loop_linear_attn_func, linear_quadratic_attn_func, lightning_attn_func
+from open_lm.attention.linear_kernel import linear_attn_func, loop_linear_attn_func, linear_quadratic_attn_func, lightning_attn_func, linear_attn_decay_func, depth_slope_tensor
 from open_lm.attention.triton_linear_kernel import triton_linear_attn_func
 from open_lm.attention import ATTN_ACTIVATIONS, ATTN_SEQ_SCALARS
 
@@ -20,6 +20,8 @@ def get_linear_attn_func(args, projection_factor=1.0, depth: int = None):
         return linear_quadratic_attn_func, do_forward_chunk_linear_quadratic
     elif args.attn_params.name == "lightning_attn":
         return partial(lightning_attn_func, depth=depth), do_forward_chunk_linear
+    elif args.attn_params.name == "decay_linear_attn":
+        return linear_attn_decay_func, do_forward_chunk_linear_decay
     else:
         raise ValueError(f"Unknown linear attention function {args.attn_params.name}")
 
@@ -168,11 +170,27 @@ def do_forward_chunk_linear(queries, keys, vals, s, causal: bool, qk_scale: floa
     output = output + (queries @ s)
     return output, s_n
 
-@torch.jit.script
-def do_forward_chunk_linear_quadratic(queries, keys, vals, s, causal: bool, qk_scale: float) -> Tuple[torch.Tensor, torch.Tensor]:
-    s_n = s + keys.transpose(-1, -2) @ vals
-    output = linear_quadratic_attn_func(queries, keys, vals, causal, qk_scale)
+
+# @torch.jit.script
+#TODO: this has not been tested!!!
+def do_forward_chunk_linear_decay(queries, keys, vals, s, causal: bool, qk_scale: float, depth: int = None) -> Tuple[torch.Tensor, torch.Tensor]:
+    h = queries.shape[1]
+    s = depth_slope_tensor(h, depth, queries.device, queries.dtype)
+    gamma = torch.exp(s).reshape(1, h, 1, 1)
+    chunk_len = queries.shape[-2]
+    s_n = (gamma**chunk_len) * s + keys.transpose(-1, -2) @ vals
+    output = linear_attn_decay_func(queries, keys, vals, causal, qk_scale, depth)
     output = output + (queries @ s)
+    return output, s_n
+
+
+# @torch.jit.script
+#TODO: this has not been tested!!!
+def do_forward_chunk_linear_quadratic(queries, keys, vals, s, causal: bool, qk_scale: float) -> Tuple[torch.Tensor, torch.Tensor]:
+    kkv = torch.einsum("nhsd,nhse,nshm->nhdem", keys, keys, vals)
+    s_n = s + kkv
+    output = linear_quadratic_attn_func(queries, keys, vals, causal, qk_scale)
+    output = output + torch.einsum("nshd, nshe, nhdem->nshm", queries, queries, s)
     return output, s_n
 
 

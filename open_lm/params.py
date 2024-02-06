@@ -58,7 +58,7 @@ def add_model_args(parser):
     parser.add_argument(
         "--positional-embedding-type",
         type=str,
-        choices=["rotary", "head_rotary", "llama_rotary", "relative_bias"],
+        choices=["rotary", "head_rotary", "llama_rotary", "relative_bias", "identity"],
         default="rotary",
         help="Type of positional embedding to use. This might be overridden by the model config.",
     )
@@ -774,7 +774,7 @@ def parse_args(args):
 
     check_args(args)
     
-    print(f"Dataset manifest: {args.dataset_manifest=}")
+    # print(f"Dataset manifest: {args.dataset_manifest=}")
     if not isinstance(args.dataset_manifest, list):
         args.dataset_manifest = [args.dataset_manifest]
         
@@ -932,6 +932,11 @@ def create_params(args):
             "n_layer": cfg["n_layer"],
             "vocab_size": cfg["vocab_size"],
             "seq_len": cfg["seq_len"],
+            "ssm_cfg": {},
+            "rms_norm": cfg["rms_norm"],
+            "residual_in_fp32": cfg["residual_in_fp32"],
+            "fused_add_norm": cfg["fused_add_norm"],
+            "pad_vocab_size_multiple": cfg["pad_vocab_size_multiple"]
         }
     else:
         return Params(

@@ -3,6 +3,7 @@ from open_lm.positional_embedding.head_rotary import HeadRotaryWithCast
 from open_lm.positional_embedding.llama_rotary import LLaMARotaryWithCast
 from open_lm.positional_embedding.rotary import RotaryWithCast
 from open_lm.positional_embedding.relative_bias import RelativeBiasEncodingWithCast
+from open_lm.positional_embedding.identity import IdentityWithCast
 
 
 def get_pos_embed(args: Params):
@@ -15,5 +16,7 @@ def get_pos_embed(args: Params):
         return HeadRotaryWithCast(head_dim, args.seq_len)
     elif args.positional_embedding_type == "relative_bias":
         return RelativeBiasEncodingWithCast(head_dim, args.seq_len)
+    elif args.positional_embedding_type == "identity":
+        return IdentityWithCast()
     else:
         raise RuntimeError(f"Unknown positional embedding type {args.positional_embedding_type}")

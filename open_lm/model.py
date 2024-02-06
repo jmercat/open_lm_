@@ -9,10 +9,6 @@ import xformers.ops as xops
 from huggingface_hub import PyTorchModelHubMixin
 
 from open_lm.norms import get_norm_class
-from open_lm.positional_embedding.head_rotary import HeadRotaryWithCast
-from open_lm.positional_embedding.rotary import RotaryWithCast
-from open_lm.positional_embedding.llama_rotary import LLaMARotaryWithCast
-from open_lm.positional_embedding.relative_bias import RelativeBiasEncodingWithCast
 from open_lm.params import Params, create_params
 from open_lm.attention.custom_attention import CustomAttn
 from open_lm.attention.linear_attention import LinearAttn
@@ -29,22 +25,9 @@ except ImportError:
 
 try:  # optional import
     from mamba_ssm import MambaLMHeadModel
+    from mamba_ssm.models.config_mamba import MambaConfig
 except ImportError:
     MambaLMHeadModel = None
-
-
-def get_pos_embed(args: Params):
-    head_dim = args.dim // args.n_heads
-    if args.positional_embedding_type == "rotary":
-        return RotaryWithCast(head_dim, args.seq_len, args.rotary_base_frequency)
-    elif args.positional_embedding_type == "llama_rotary":
-        return LLaMARotaryWithCast(head_dim, args.n_heads, args.seq_len, args.rotary_base_frequency)
-    elif args.positional_embedding_type == "head_rotary":
-        return HeadRotaryWithCast(head_dim, args.seq_len)
-    elif args.positional_embedding_type == "relative_bias":
-        return RelativeBiasEncodingWithCast(head_dim, args.seq_len)
-    else:
-        raise RuntimeError(f"Unknown positional embedding type {args.positional_embedding_type}")
 
 
 class Block(nn.Module):
@@ -228,7 +211,7 @@ class Mamba(nn.Module):
         self.seq_len = params.pop("seq_len")
         self.vocab_size = params["vocab_size"]
 
-        self.model = MambaLMHeadModel(**params)
+        self.model = MambaLMHeadModel(MambaConfig(**params))
 
     def reset_parameters(self):
         return

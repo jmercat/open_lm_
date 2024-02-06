@@ -1,23 +1,23 @@
-accum-freq: 16
+accum-freq: 4
 beta1: 0.9
 beta2: 0.95
 data-key: "json.gz"
 dataset-resampled: False
 delete-previous-checkpoint: False
 # Total 25B * 64 = 1.6T tokens
-epochs: 100
+epochs: 10
 fsdp: True
 fsdp-limit-all-gathers: True
 grad-checkpointing: False
 grad-clip-norm: 1
 log-every-n-steps: 20
 model: "linear_1b"
-name: "linear_1b_lightning_bs2048"
+name: "linear_1b_scratch_bs1024"
 precision: "amp_bfloat16"
 report-to: "wandb"
 seed: 124
 dataset-manifest: ["s3://tri-ml-datasets/openlm/dcnlp/datasets/rpj_lmdata_do_sample_weight_fix_try2/manifest.jsonl"]
-train-num-samples: 1_450_000_000
+train-num-samples: 3_000_000_000
 wandb-project-name: "lm1"
 workers: 4
 logs: /opt/ml/checkpoints/
@@ -26,7 +26,7 @@ qk-norm: True
 # only-train-keywords: "totrain"
 
 # Some important parameters, double checked with Mitchell:
-global-batch-size: 2048
+global-batch-size: 1024
 fsdp-amp: True
 fsdp-pure-bf16: False
 lr: 3.e-4
