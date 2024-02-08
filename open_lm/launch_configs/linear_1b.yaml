@@ -1,4 +1,4 @@
-accum-freq: 4
+accum-freq: 2
 beta1: 0.9
 beta2: 0.95
 data-key: "json.gz"
@@ -12,7 +12,7 @@ grad-checkpointing: False
 grad-clip-norm: 1
 log-every-n-steps: 20
 model: "linear_1b"
-name: "linear_1b_scratch_bs1024"
+name: "linear_1b_finetune20b_bs1024"
 precision: "amp_bfloat16"
 report-to: "wandb"
 seed: 124
@@ -29,7 +29,7 @@ qk-norm: True
 global-batch-size: 1024
 fsdp-amp: True
 fsdp-pure-bf16: False
-lr: 3.e-4
+lr: 1.e-4
 lr-cooldown-end: 1.e-5
 warmup: 2000
 wd: 0.1

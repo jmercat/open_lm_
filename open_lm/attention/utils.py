@@ -19,7 +19,9 @@ def get_linear_attn_func(args, projection_factor=1.0, depth: int = None):
     elif args.attn_params.name == "linear_quadratic_attn":
         return linear_quadratic_attn_func, do_forward_chunk_linear_quadratic
     elif args.attn_params.name == "lightning_attn":
-        return partial(lightning_attn_func, depth=depth), do_forward_chunk_linear
+        return partial(lightning_attn_func, depth=depth, use_decay=True), do_forward_chunk_linear
+    elif args.attn_params.name == "lightning_attn_no_decay":
+        return partial(lightning_attn_func, depth=depth, use_decay=False), do_forward_chunk_linear
     elif args.attn_params.name == "decay_linear_attn":
         return linear_attn_decay_func, do_forward_chunk_linear_decay
     else:

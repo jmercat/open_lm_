@@ -102,7 +102,7 @@ def _pt_load_s3_cp(file_path, map_location=None):
     proc = subprocess.Popen(cmd, shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     stdout, stderr = proc.communicate()
     if proc.returncode != 0:
-        raise Exception(f"Failed to fetch model from s3. stderr: {stderr.decode()}")
+        raise Exception(f"Failed to fetch model from s3. stderr: {stderr.decode()} {file_path}")
     return torch.load(io.BytesIO(stdout), map_location=map_location)
 
 

@@ -40,9 +40,8 @@ class Block(nn.Module):
         self.attn_name = args.attn_params.name
         if self.attn_name in ["xformers_attn", "torch_attn", "custom_attn"]:
             self.attention = CustomAttn(layer_id, args)
-        elif self.attn_name in ["linear_attn", "linear_quadratic_attn", "loop_linear_attn", "fast_linear_attn", "lightning_attn"]:
+        elif "linear" in self.attn_name or "lightning" in self.attn_name:
             self.attention = LinearAttn(layer_id, args)
-
         if args.ffn_type == "swiglu":
             # this follows llama / lit llama -- go to multiple of 256
             self.hidden_dim = 256 * ((int(2 * 4 * args.dim / 3) + 256 - 1) // 256)

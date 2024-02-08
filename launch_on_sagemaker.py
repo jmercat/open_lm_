@@ -119,6 +119,24 @@ def main(args=None):
 
 
 def main_after_setup_move(args):
+    params = yaml.safe_load(open(args.cfg_path, "r"))
+    s3_sync_base_folder = params.get("remote-sync", None)
+    folder_name = params.get("name", None)
+    if s3_sync_base_folder is not None and folder_name is not None:
+        if s3_sync_base_folder[-1] == "/":
+            s3_sync_base_folder = s3_sync_base_folder[:-1]
+        s3_sync_folder = f"{s3_sync_base_folder}/{folder_name}"
+        print(f"Checking if {s3_sync_folder} exists")
+        # Check if the folder exists and fail if it does
+        s3 = boto3.client("s3")
+        # Extract bucket from s3_sync_folder
+        bucket = s3_sync_folder.split("/")[2]
+        # Extract the rest of the path
+        path = "/".join(s3_sync_folder.split("/")[3:])
+        s3.head_object(Bucket=bucket, Key=path)
+        if params.get("resume", None) is None:
+            raise ValueError(f"{s3_sync_folder} already exists. Please rename this job or delete this bucket.")
+    
     image = get_image(
         args.user,
         args.instance_type,
@@ -204,6 +222,7 @@ def main_after_setup_move(args):
         "input_mode": "FastFile",
         "keep_alive_period_in_seconds": 30 * 60 if not args.spot_instance else None,  # 30 minutes
         "dependencies": [SSHEstimatorWrapper.dependency_dir()],
+        "volume_size": 64,
     }
 
     if args.command == "python":

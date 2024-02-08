@@ -1,4 +1,4 @@
-accum-freq: 8
+accum-freq: 32
 beta1: 0.9
 beta2: 0.95
 data-key: "json.gz"
@@ -11,22 +11,22 @@ fsdp-limit-all-gathers: True
 grad-checkpointing: False
 grad-clip-norm: 1
 log-every-n-steps: 20
-model: "llama2_7b_linear"
-name: "test_llama2_finetune_7b"
+model: "llama2_7b"
+name: "test_llama2_finetune_7b_rotary"
 precision: "amp_bfloat16"
 report-to: "wandb"
 seed: 124
-dataset-manifest: ["s3://tri-ml-datasets/openlm/dcnlp/datasets/rw_original_llama/manifest.jsonl"]
+dataset-manifest: ["s3://tri-ml-datasets/openlm/dcnlp/datasets/rpj_original_llama/manifest.jsonl"]
 train-num-samples: 2_000_000_000
 wandb-project-name: "lm1"
 workers: 4
 logs: /opt/ml/checkpoints/
 remote-sync: s3://tri-ml-datasets/openlm/tri/checkpoints/
-qk-norm: True
+qk-norm: False
 ignore-parse-errors: True
 
 # Some important parameters, double checked with Mitchell:
-global-batch-size: 512
+global-batch-size: 2048
 fsdp-amp: True
 fsdp-pure-bf16: False
 lr: 3.e-5
@@ -34,7 +34,7 @@ lr-cooldown-end: 1.e-5
 warmup: 2000
 wd: 0.1
 z-loss-coefficient: 1.e-4
-pretrained: s3://tri-ml-datasets/openlm/tri/checkpoints/llama2_7b/llama2_7b.pt
+pretrained: s3://tri-ml-datasets/openlm/tri/checkpoints/llama2_7b/checkpoints/epoch_1.pt
 # pretrained: s3://tri-ml-sandbox-16011-us-east-1-datasets/sagemaker/achal.dave/openlm/achal-dave-openlm_2023-10-01-13-56-05-987/checkpoint/7b_700b_2048_tri/checkpoints/epoch_9.pt
 # pretrained: s3://tri-ml-sandbox-16011-us-east-1-datasets/sagemaker/achal.dave/openlm-p5/achal-dave-openlm-p5_7b_p5_2023-10-29-02-47-37-258/checkpoint/7b_p5/checkpoints/epoch_64.pt
 # pretrained: s3://tri-ml-datasets/openlm/checkpoints/open_lm_7b_old.pt

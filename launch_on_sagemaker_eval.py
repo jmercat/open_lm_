@@ -47,6 +47,8 @@ def main_wrapper():
     parser.add_argument("--tokenizer", default="EleutherAI/gpt-neox-20b", help="Tokenizer")
     parser.add_argument("--cfg-path", default=None, help="Path to config")
     parser.add_argument("--output-dir", default="s3://tri-ml-datasets/openlm/eval/", help="Output file")
+    parser.add_argument("--epoch", default=-1, help="Epoch to evaluate")
+    parser.add_argument("--skip-perplexity", default=False, action="store_true", help="Skip perplexity eval")
     namespace, args = parser.parse_known_args()
     batch_size = namespace.batch_size
 
@@ -88,17 +90,22 @@ def main_wrapper():
     with open(f"./eval/sagemaker_scripts/model_configs/{params_name}", "w") as f:
         yaml.dump(params, f)
 
-    # Create checkpoint config file
     with open(f"./eval/sagemaker_scripts/configs/{config_name}", "w") as f:
         if namespace.output_dir[-1] != "/":
             namespace.output_dir += "/"
         config = {
-            "checkpoint": get_last_checkpoint(namespace.model_s3_path, namespace.profile),
             "eval-yaml": f"eval/{namespace.eval_size}.yaml",
             "tokenizer": namespace.tokenizer,
             "config": f"eval/sagemaker_scripts/model_configs/{params_name}",
             "output-file": f"{namespace.output_dir}{model_name}_{namespace.eval_size}.json",
         }
+
+        if namespace.epoch == -1:
+            config["checkpoint"] = get_last_checkpoint(namespace.model_s3_path, namespace.profile)
+        else:
+            config["checkpoint"] = f"{namespace.model_s3_path}checkpoints/epoch_{namespace.epoch}.pt"
+        if namespace.skip_perplexity:
+            config["donot-compute-perplexity"] = ""
         yaml.dump(config, f)
 
     # # Update eval config batch size

@@ -43,7 +43,7 @@ def depth_slope_tensor(n_attention_heads: int, depth: int, device: torch.device,
 
     return slopes
 
-def lightning_attn_func(q, k, v, causal: bool, qk_scale: float, depth: int = None) -> torch.Tensor:
+def lightning_attn_func(q, k, v, causal: bool, qk_scale: float, depth: int = None, use_decay: bool = True) -> torch.Tensor:
     """
     This is the lightning attention function, which is a kernel linear approximation of the softmax function 
     Almost the same as linear_attn_func but using the triton kernel from lightning_attn and a decaying factor (from RetNet paper https://arxiv.org/pdf/2307.08621.pdf)
@@ -60,8 +60,10 @@ def lightning_attn_func(q, k, v, causal: bool, qk_scale: float, depth: int = Non
     # k = torch.randn((b, h, n, d), dtype=dtype, device=device).requires_grad_()
     # v = torch.randn((b, h, n, e), dtype=dtype, device=device).requires_grad_()
     h = q.shape[1]
-    s = depth_slope_tensor(h, depth, q.device, q.dtype)
-    # s = no_slope_tensor(h, q.device, q.dtype)
+    if use_decay:
+        s = depth_slope_tensor(h, depth, q.device, q.dtype)
+    else:
+        s = no_slope_tensor(h, q.device, q.dtype)
     return lightning_attn_ops(q, k, v, s)
 
 
