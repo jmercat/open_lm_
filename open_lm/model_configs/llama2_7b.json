@@ -8,7 +8,7 @@
     "weight_tying": false,
     "qk_nrom": false,
     "model_norm": "rms_norm",
-    "positional_embedding_type": "rotary",
+    "positional_embedding_type": "llama_rotary",
     "ffn_type": "swiglu",
     "attention_type": "xformers"
 }
