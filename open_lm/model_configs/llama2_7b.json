@@ -6,7 +6,7 @@
     "vocab_size": 32000,
     "post_embed_norm": false,
     "weight_tying": false,
-    "qk_nrom": false,
+    "qk_norm": false,
     "model_norm": "rms_norm",
     "positional_embedding_type": "llama_rotary",
     "ffn_type": "swiglu",
