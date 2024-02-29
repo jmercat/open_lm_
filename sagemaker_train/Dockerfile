@@ -26,7 +26,7 @@ RUN rm -f /opt/ml/code/setup.py
 RUN pip install -r /opt/ml/code/requirements.txt
 RUN pip uninstall flash-attn -y
 RUN pip install flash-attn>=2.2
-RUN pip install pip install triton==2.0.0
+# RUN pip install pip install triton==2.0.0
 RUN pip install triton-nightly==2.1.0.dev20230728172942 --index-url https://aiinfra.pkgs.visualstudio.com/PublicPackages/_packaging/Triton-Nightly/pypi/simple/
 
 RUN git clone https://github.com/OpenNLPLab/lightning-attention.git
