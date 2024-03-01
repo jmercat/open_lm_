@@ -9,7 +9,7 @@
     "qk_norm": false,
     "model_norm": "gain_only_lp_layer_norm",
     "positional_embedding_type": "rotary",
-    "attention_type": "xformers",
+    "attn_name": "xformers_attn",
     "attn_block_size": null,
     "rotary_base_frequency": 500000
 }
