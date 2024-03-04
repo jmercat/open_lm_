@@ -2,6 +2,7 @@ from functools import partial
 from typing import Tuple
 
 import torch
+import torch.nn as nn
 from torch.nn import functional as F
 import xformers.ops as xops
 from open_lm.attention.linear_kernel import linear_attn_func, loop_linear_attn_func, linear_quadratic_attn_func, lightning_attn_func, linear_attn_decay_func, depth_slope_tensor
@@ -210,3 +211,11 @@ def do_forward_chunk_triton(queries, keys, vals, s, causal: bool, qk_scale: floa
     output = triton_linear_attn_func(queries, keys, vals, causal, qk_scale)
     output = output + (queries @ s)
     return output, s_n
+
+class BiasLayer(nn.Module):
+    def __init__(self, dim: int):
+        super().__init__()
+        self.bias = nn.Parameter(torch.zeros(dim))
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return x + self.bias

@@ -8,6 +8,7 @@ from open_lm.params import Params
 from open_lm.positional_embedding import get_pos_embed
 import torch.nn.functional as F
 from open_lm.attention.utils import get_linear_attn_func, do_forward_recurrent
+from open_lm.attention.utils import BiasLayer
 from open_lm.norms import get_norm_class
 
 class LinearAttn(nn.Module):
@@ -35,10 +36,15 @@ class LinearAttn(nn.Module):
         # )
         self._totrain_gn = nn.GroupNorm(num_groups=args.n_heads, num_channels=args.n_heads * self.head_dim, affine=False)
 
-        self._totrain_embed = nn.Linear(
-            args.n_heads * self.head_dim,
-            args.n_heads * int(projection_factor * self.head_dim),
-        )
+        if projection_factor != 1.0:
+            self._totrain_embed = nn.Linear(
+                args.n_heads * self.head_dim,
+                args.n_heads * int(projection_factor * self.head_dim),
+            )
+        else:
+            # When the projection factor is 1, the matrix multiply is redundant with the qkv projection matrix, only the bias is needed
+            self._totrain_embed = BiasLayer(args.n_heads * self.head_dim)
+            
         # self._totrain_q_embed = nn.Linear(
         #     args.n_heads * self.head_dim,
         #     args.n_heads * int(projection_factor * self.head_dim),
