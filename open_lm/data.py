@@ -706,6 +706,7 @@ def mask_sequence(chunk, start_idx, args, ignore_tok=-100):
 
 
 def sample_chunk(chunk, args):
+    vocab_size = args.vocab_size
     if chunk.shape[1] == args.seq_len + 1:
         start_idx = 0
     elif chunk.shape[1] > args.seq_len + 1:
@@ -720,4 +721,6 @@ def sample_chunk(chunk, args):
     if args.target_mask_left is not None or args.target_mask_individual is not None:
         inputs, targets = mask_sequence(chunk, start_idx, args)
 
+    inputs = torch.clip(inputs, 0, vocab_size - 1)
+    targets = torch.clip(targets, 0, vocab_size - 1)
     return inputs, targets

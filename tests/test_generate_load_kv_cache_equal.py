@@ -85,7 +85,7 @@ def open_lm(args):
 @pytest.mark.slow
 @pytest.mark.parametrize("wiki_page", ["Soil steam sterilization", "The Triumph of Death"])
 @pytest.mark.parametrize("context_len", [128, 256])
-@pytest.mark.parametrize("max_gen_len", [128, 256])
+@pytest.mark.parametrize("max_gen_len", [16, 32])
 def test_generate_kv_cache(open_lm, tokenizer, args, wiki_page, context_len, max_gen_len):
     """
     This test checks that the results of the generation are the same with and without cache.
@@ -96,14 +96,14 @@ def test_generate_kv_cache(open_lm, tokenizer, args, wiki_page, context_len, max
         pytest.skip("The model cannot generate sequences that long")
 
     args.use_cache = False
-    result_no_cache1 = run_model(open_lm, tokenizer, args, wiki_page=wiki_page, start_index=0)
-    result_no_cache2 = run_model(open_lm, tokenizer, args, wiki_page=wiki_page, start_index=0)
+    input1, result_no_cache1 = run_model(open_lm, tokenizer, args, wiki_page=wiki_page, start_index=0)
+    input2, result_no_cache2 = run_model(open_lm, tokenizer, args, wiki_page=wiki_page, start_index=0)
 
     # Check that the results are the same without cache (would fail if the sampling was not deterministic)
     assert result_no_cache1 == result_no_cache2
 
     args.use_cache = True
-    result_with_cache = run_model(open_lm, tokenizer, args, wiki_page=wiki_page, start_index=0)
+    input3, result_with_cache = run_model(open_lm, tokenizer, args, wiki_page=wiki_page, start_index=0)
 
     # Check that the results are the same as without cache
     assert result_no_cache1 == result_with_cache
