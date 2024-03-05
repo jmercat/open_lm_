@@ -7,7 +7,7 @@ import torch.nn as nn
 from open_lm.params import Params
 from open_lm.positional_embedding import get_pos_embed
 import torch.nn.functional as F
-from open_lm.attention.utils import get_linear_attn_func, do_forward_recurrent
+from open_lm.attention.utils import get_linear_attn_func
 from open_lm.attention.utils import BiasLayer
 from open_lm.norms import get_norm_class
 
@@ -28,7 +28,7 @@ class LinearAttn(nn.Module):
             positional_embedding_type=args.positional_embedding_type,
         )
         self.pos_embed = get_pos_embed(args2)
-        self.linear_attn_fn, self.do_forward_chunk = get_linear_attn_func(args, projection_factor)
+        self.linear_attn_fn, self.do_forward_chunk, self.do_forward_recurrent = get_linear_attn_func(args, projection_factor)
         self.apply_qk_norm = args.apply_qk_norm
 
         # self._totrain_head_norm = args.norm_type(
@@ -36,20 +36,11 @@ class LinearAttn(nn.Module):
             # eps=args.norm_eps,
         # )
         self._totrain_gn = nn.GroupNorm(num_groups=args.n_heads, num_channels=args.n_heads * self.head_dim, affine=False)
-
-        if projection_factor != 1.0:
-            self._totrain_embed = nn.Linear(
-                args.n_heads * self.head_dim,
-                args.n_heads * int(projection_factor * self.head_dim),
-            )
-        else:
-            # When the projection factor is 1, the matrix multiply is redundant with the qkv projection matrix, only the bias is needed
-            self._totrain_embed = BiasLayer(args.n_heads * self.head_dim)
-            
-        # self._totrain_q_embed = nn.Linear(
-        #     args.n_heads * self.head_dim,
-        #     args.n_heads * int(projection_factor * self.head_dim),
-        # )
+        
+        self._totrain_embed = nn.Linear(
+            args.n_heads * self.head_dim,
+            args.n_heads * int(projection_factor * self.head_dim),
+        )
         self.mask = None
 
         # initialize weights by trunc_normal(1/sqrt(fan_in))
@@ -198,7 +189,7 @@ class LinearAttn(nn.Module):
         assert one == 1
         queries, keys, vals = self._get_qkv(x, offset)
 
-        output, s_n = do_forward_recurrent(queries, keys, vals, s)
+        output, s_n = self.do_forward_recurrent(queries, keys, vals, s)
 
         return self._output(output), s_n
 
@@ -226,7 +217,12 @@ class LinearAttn(nn.Module):
         # chunk = x.shape[1]
         # self._set_mask(chunk, x.device)
         queries, keys, vals = self._get_qkv(x, offset)
+        # TODO: fix forward chunk
+        # output, s_n = self.do_forward_chunk(queries, keys, vals, s, causal=causal, qk_scale=1.0)
+        out = []
+        for i in range(x.shape[1]):
+            output, s = self.do_forward_recurrent(queries[:, :, i:i+1], keys[:, :, i:i+1], vals[:, :, i:i+1], s)
+            out.append(output)
 
-        output, s_n = self.do_forward_chunk(queries, keys, vals, s, causal, 1.0)
-
-        return self._output(output), s_n
+        output = torch.cat(out, dim=2)
+        return self._output(output), s

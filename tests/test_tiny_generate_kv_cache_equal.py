@@ -71,14 +71,14 @@ def test_tiny_generate_kv_cache(tiny_open_lm, tiny_tokenizer, args, wiki_page, c
         pytest.skip("The model cannot generate sequences that long")
 
     args.use_cache = False
-    result_no_cache1 = run_model(tiny_open_lm, tiny_tokenizer, args, wiki_page=wiki_page, start_index=0)
-    result_no_cache2 = run_model(tiny_open_lm, tiny_tokenizer, args, wiki_page=wiki_page, start_index=0)
+    input1, result_no_cache1 = run_model(tiny_open_lm, tiny_tokenizer, args, wiki_page=wiki_page, start_index=0)
+    input2, result_no_cache2 = run_model(tiny_open_lm, tiny_tokenizer, args, wiki_page=wiki_page, start_index=0)
 
     # Check that the results are the same without cache (would fail if the sampling was not deterministic)
     assert result_no_cache1 == result_no_cache2
 
     args.use_cache = True
-    result_with_cache = run_model(tiny_open_lm, tiny_tokenizer, args, wiki_page=wiki_page, start_index=0)
+    input3, result_with_cache = run_model(tiny_open_lm, tiny_tokenizer, args, wiki_page=wiki_page, start_index=0)
 
     # Check that the results are the same as without cache
     assert result_no_cache1 == result_with_cache

@@ -221,9 +221,11 @@ def run_model(open_lm, tokenizer, args, wiki_page=None, start_index=None):
         input["input_ids"],
         **generate_args,
     )
+    input = tokenizer.decode(input["input_ids"][0].cpu().numpy())
     output = tokenizer.decode(output[0].cpu().numpy())
+    output = output[len(input) :]
     torch.distributed.destroy_process_group()
-    return output
+    return input, output
 
 
 class CharacterTokenizer(PreTrainedTokenizer):
