@@ -886,12 +886,15 @@ class AttnParams:
 @dataclass
 class Params:
     dim: int = 512
+    head_dim: int = 64
+    intermediate_dim_mlp: int = 512
     n_layers: int = 8
     n_heads: int = 8
     vocab_size: int = -1
     norm_eps: float = 1e-5
     seq_len: int = 2048
     post_embed_norm: bool = False
+    post_embed_gemmanorm: bool = False
     weight_tying: bool = False
     norm_name: str = "default_layer_norm"
     attn_params: AttnParams = AttnParams()
@@ -941,10 +944,13 @@ def create_params(args):
     else:
         return Params(
             dim=cfg["hidden_dim"],
+            head_dim=cfg.get("head_dim", cfg["hidden_dim"] // cfg["n_heads"]),
+            intermediate_dim_mlp=cfg.get("intermediate_dim_mlp", 256 * ((int(2 * 4 * cfg["hidden_dim"] / 3) + 256 - 1) // 256)),
             n_layers=cfg["n_layers"],
             n_heads=cfg["n_heads"],
             seq_len=cfg["seq_len"],
             vocab_size=cfg["vocab_size"],
+            post_embed_gemmanorm=cfg.get("post_embed_gemmanorm", False),
             post_embed_norm=cfg["post_embed_norm"],
             weight_tying=cfg["weight_tying"],
             norm_name=cfg.get("model_norm", args.model_norm),
