@@ -1,5 +1,5 @@
-torch
-xformers>=0.0.22
+torch==2.1.2
+xformers
 tiktoken
 wandb
 webdataset
@@ -7,7 +7,7 @@ pandas==2.1.4
 fsspec
 tqdm
 jsonlines
-boto3==1.26.90
+boto3
 Pillow
 zstandard
 pysimdjson
@@ -24,8 +24,8 @@ transformers
 s3fs
 wikipedia
 ipython
-llm-foundry
+# llm-foundry
 tensorboard
 lightning_attn
-triton==2.0.0
+triton==2.1.0
 mamba-ssm
