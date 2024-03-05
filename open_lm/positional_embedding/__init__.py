@@ -7,7 +7,7 @@ from open_lm.positional_embedding.identity import IdentityWithCast
 
 
 def get_pos_embed(args: Params):
-    head_dim = args.dim // args.n_heads
+    head_dim = args.head_dim
     if args.positional_embedding_type == "rotary":
         return RotaryWithCast(head_dim, args.seq_len)
     elif args.positional_embedding_type == "llama_rotary":
