@@ -44,14 +44,16 @@ class Block(nn.Module):
             self.attention = LinearAttn(layer_id, args)
         if args.ffn_type == "swiglu":
             # this follows llama / lit llama -- go to multiple of 256
-            self.hidden_dim = 256 * ((int(2 * 4 * args.dim / 3) + 256 - 1) // 256)
-            self.feed_forward = xops.SwiGLU(args.dim, self.hidden_dim, args.dim, bias=False)
+            self.intermediate_size = 256 * ((int(2 * 4 * args.dim / 3) + 256 - 1) // 256)
+            self.feed_forward = xops.SwiGLU(args.dim, self.intermediate_size, args.dim, bias=False)
         elif args.ffn_type == "gelu":
             # Follows mosaic mpt7b, but without a bias.
-            self.hidden_dim = args.dim * 4
-            self._ff_w1 = nn.Linear(args.dim, self.hidden_dim, bias=False)
-            self._ff_w2 = nn.Linear(self.hidden_dim, args.dim, bias=False)
-            self.feed_forward = nn.Sequential(self._ff_w1, nn.GELU(approximate="none"), self._ff_w2)
+            self.intermediate_size = args.intermediate_dim_mlp
+            self.gate_proj = nn.Linear(args.dim, self.intermediate_size, bias=False)
+            self.up_proj = nn.Linear(args.dim, self.intermediate_size, bias=False)
+            self.down_proj = nn.Linear(self.intermediate_size, args.dim, bias=False)
+            self.feed_forward = lambda x : self.down_proj(nn.GELU()(self.gate_proj(x)) * self.up_proj(x))
+
         elif args.ffn_type == "moe":
             moe_args = MoEArgs(
                 hidden_size=args.dim,
@@ -88,16 +90,14 @@ class Block(nn.Module):
             std = 1.0 / math.sqrt(self.dim)
             torch.nn.init.trunc_normal_(self.feed_forward.w12.weight, std=std, a=-3 * std, b=3 * std)
             # scale init by depth as in https://arxiv.org/abs/1908.11365 -- worked slightly better.
-            std = 1.0 / math.sqrt(self.hidden_dim)
+            std = 1.0 / math.sqrt(self.intermediate_size)
             std = std / math.sqrt(2 * (self.layer_id + 1))
             torch.nn.init.trunc_normal_(self.feed_forward.w3.weight, std=std, a=-3 * std, b=3 * std)
         elif self._ffn_type == "gelu":
             std = 1.0 / math.sqrt(self.dim)
-            torch.nn.init.trunc_normal_(self._ff_w1.weight, std=std, a=-3 * std, b=3 * std)
-
-            std = 1.0 / math.sqrt(self.hidden_dim)
-            std = std / math.sqrt(2 * (self._layer_id + 1))
-            torch.nn.init.trunc_normal_(self._ff_w2.weight, std=std, a=-3 * std, b=3 * std)
+            torch.nn.init.trunc_normal_(self.gate_proj.weight, std=std, a=-3 * std, b=3 * std)
+            torch.nn.init.trunc_normal_(self.up_proj.weight, std=std, a=-3 * std, b=3 * std)
+            torch.nn.init.trunc_normal_(self.down_proj.weight, std=std, a=-3 * std, b=3 * std)
 
     def forward(self, x, past_key_value=None, use_cache=False):
         h, past_key_value = self.attention(
@@ -172,6 +172,8 @@ class Transformer(nn.Module, PyTorchModelHubMixin):
 
     def forward(self, input, past_key_values=None, use_cache=False):
         x = self.tok_embeddings(input)
+        if self.params.post_embed_gemmanorm:
+            x = x * self.dim**0.5
         x = self.post_embed_norm(x)
 
         if past_key_values is None:

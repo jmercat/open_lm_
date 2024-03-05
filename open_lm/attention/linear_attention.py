@@ -16,12 +16,13 @@ class LinearAttn(nn.Module):
         super().__init__()
         self.params = args
         self.n_heads = args.n_heads
-        self.head_dim = args.dim // args.n_heads
+        self.head_dim = args.head_dim
         self.projection_factor = projection_factor
         self.in_proj = nn.Linear(args.dim, 3 * args.n_heads * self.head_dim, bias=False)
         self.out_proj = nn.Linear(args.n_heads * self.head_dim, args.dim, bias=False)
         args2 = Params(
             dim=int(args.dim * projection_factor),
+            head_dim=args.head_dim,
             n_heads=args.n_heads,
             seq_len=args.seq_len,
             positional_embedding_type=args.positional_embedding_type,

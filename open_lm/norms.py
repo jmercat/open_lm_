@@ -133,6 +133,41 @@ class RmsNorm(nn.Module):
         return "{normalized_shape}, eps={eps} ".format(**self.__dict__)
 
 
+class GemmaRmsNorm(nn.Module):
+    def __init__(
+        self,
+        normalized_shape: Union[int, List[int], Size],
+        eps: float = 1e-6,
+        device=None,
+        dtype=None,
+    ) -> None:
+        factory_kwargs = {"device": device, "dtype": dtype}
+        super().__init__()
+
+        if isinstance(normalized_shape, numbers.Integral):
+            # mypy error: incompatible types in assignment
+            normalized_shape = (normalized_shape,)  # type: ignore[assignment]
+        self.normalized_shape = tuple(normalized_shape)  # type: ignore[arg-type]
+        self.eps = eps
+        self.weight = Parameter(torch.empty(self.normalized_shape, **factory_kwargs))
+        self.reset_parameters()
+
+    def _norm(self, x):
+        return x * torch.rsqrt(x.pow(2).mean(-1, keepdim=True) + self.eps)
+
+    def forward(self, x):
+        output = self._norm(x.float()).type_as(x)
+
+        return output * (1+self.weight)
+
+    def reset_parameters(self) -> None:
+        with torch.no_grad():
+            self.weight.fill_(1.0)
+
+    def extra_repr(self) -> str:
+        return "{normalized_shape}, eps={eps} ".format(**self.__dict__)
+
+
 def get_norm_class(model_norm):
     if model_norm == "default_layer_norm":
         return torch.nn.LayerNorm
@@ -148,6 +183,8 @@ def get_norm_class(model_norm):
 
     elif model_norm == "rms_norm":
         return RmsNorm
+    elif model_norm == "gemma_rms_norm":
+        return GemmaRmsNorm
 
     else:
         raise ValueError(f"Unsupported model-norm: {model_norm}")

@@ -1,0 +1,17 @@
+{
+    "hidden_dim": 3072,
+    "head_dim": 256,
+    "intermediate_dim_mlp": 24576,
+    "n_layers": 28,
+    "n_heads": 16,
+    "seq_len": 2048,
+    "vocab_size": 256000,
+    "post_embed_norm": false,
+    "post_embed_gemmanorm": true,
+    "weight_tying": false,
+    "qk_norm": false,
+    "model_norm": "gemma_rms_norm",
+    "positional_embedding_type": "rotary",
+    "ffn_type": "gelu",
+    "attn_name": "xformers_attn"
+}
