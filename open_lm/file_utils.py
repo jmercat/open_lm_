@@ -19,13 +19,25 @@ from tqdm import tqdm
 from open_lm.distributed import is_master
 
 
-def remote_sync_s3(local_dir, remote_dir):
+def remote_sync_s3(local_dir, remote_dir, profile_name=None):
     # skip epoch_latest which can change during sync.
-    result = subprocess.run(
-        ["aws", "s3", "sync", local_dir, remote_dir, "--exclude", "*epoch_latest.pt"],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-    )
+    # if is a directory, sync the entire directory, if it is a file, sync the file.
+    if profile_name is not None:
+        profile_arg = ["--profile", profile_name]
+    else:
+        profile_arg = []
+    if os.path.isdir(local_dir):
+        result = subprocess.run(
+            ["aws", "s3", *profile_arg, "sync", local_dir, remote_dir, "--exclude", "*epoch_latest.pt"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+    else:
+        result = subprocess.run(
+            ["aws", "s3", *profile_arg, "cp", local_dir, remote_dir],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
     if result.returncode != 0:
         logging.error(f"Error: Failed to sync with S3 bucket {result.stderr.decode('utf-8')}")
         return False
@@ -62,8 +74,10 @@ def remote_sync_fsspec(local_dir, remote_dir):
 def remote_sync(local_dir, remote_dir, protocol):
     logging.info("Starting remote sync.")
     if protocol == "s3":
+        print(f"Syncing {local_dir} to {remote_dir} using s3 protocol.")
         return remote_sync_s3(local_dir, remote_dir)
     elif protocol == "fsspec":
+        print(f"Syncing {local_dir} to {remote_dir} using fsspec protocol.")
         return remote_sync_fsspec(local_dir, remote_dir)
     else:
         logging.error("Remote protocol not known")

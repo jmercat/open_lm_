@@ -296,7 +296,7 @@ def main():
         json.dump(output, f, indent=4)
 
     if args.remote_sync is not None:
-        remote_sync(args.output_file, args.remote_sync, args.remote_sync_protocol)
+        remote_sync(output_file, args.remote_sync, args.remote_sync_protocol)
     return output
 
 
