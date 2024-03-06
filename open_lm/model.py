@@ -44,7 +44,7 @@ class Block(nn.Module):
             self.attention = LinearAttn(layer_id, args)
         if args.ffn_type == "swiglu":
             # this follows llama / lit llama -- go to multiple of 256
-            self.intermediate_size = 256 * ((int(2 * 4 * args.dim / 3) + 256 - 1) // 256)
+            self.intermediate_size = args.intermediate_dim_mlp
             self.feed_forward = xops.SwiGLU(args.dim, self.intermediate_size, args.dim, bias=False)
         elif args.ffn_type == "gelu":
             # Follows mosaic mpt7b, but without a bias.
