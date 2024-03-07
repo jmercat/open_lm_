@@ -163,7 +163,7 @@ def main():
     parser.add_argument("--config", default=None, type=str)
     parser.add_argument("--hf-cache-dir", default=None)
     parser.add_argument("--output-file", type=str, default=None)
-    parser.add_argument("--donot-compute-perplexity", action="store_true")
+    parser.add_argument("--compute-perplexity", action="store_true")
 
     args = parser.parse_args()
     if args.config is not None:
@@ -194,7 +194,7 @@ def main():
             "so please provide hf-model argument."
         )
         # Computing perplexity for HF model doesn't make sense.
-        args.donot_compute_perplexity = True
+        args.compute_perplexity = False
 
         # Setting those params as they are needed to distributed evals
         # and they are supposed to come from config file.
@@ -249,7 +249,7 @@ def main():
     device = init_distributed_device(args)
     eval_model = eval_model.to(device)
     eval_metrics = {}
-    if not args.donot_compute_perplexity:
+    if args.compute_perplexity:
         args.per_gpu_val_batch_size = args.per_gpu_batch_size // args.accum_freq
         val_data, val_data_key = args.val_data, args.val_data_key
         setattr(args, "val_data", [val_data])
