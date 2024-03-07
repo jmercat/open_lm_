@@ -88,7 +88,7 @@ def main(args=None):
         help="Suffix to add to job name for easier identification",
     )
     parser.add_argument(
-        "--docker-dir", type=Path, default=Path(__file__).parent / "sagemaker_train"
+        "--docker-dir", type=Path, default=Path(__file__).parent / "sagemaker_train/eval_dockerfiles"
     )
     parser.add_argument("--entry-point", default="open_lm/main.py", help="Entry point to run")
     parser.add_argument("--region", default="us-east-1")

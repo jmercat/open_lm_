@@ -48,7 +48,7 @@ def main_wrapper():
     parser.add_argument("--cfg-path", default=None, help="Path to config")
     parser.add_argument("--output-dir", default="s3://tri-ml-datasets/openlm/eval/", help="Output file")
     parser.add_argument("--epoch", default=-1, help="Epoch to evaluate")
-    parser.add_argument("--skip-perplexity", default=False, action="store_true", help="Skip perplexity eval")
+    parser.add_argument("--compute-perplexity", default=False, action="store_true", help="Compute perplexity eval")
     namespace, args = parser.parse_known_args()
     batch_size = namespace.batch_size
 
@@ -104,8 +104,8 @@ def main_wrapper():
             config["checkpoint"] = get_last_checkpoint(namespace.model_s3_path, namespace.profile)
         else:
             config["checkpoint"] = f"{namespace.model_s3_path}checkpoints/epoch_{namespace.epoch}.pt"
-        if namespace.skip_perplexity:
-            config["donot-compute-perplexity"] = ""
+        if namespace.compute_perplexity:
+            config["compute-perplexity"] = ""
         yaml.dump(config, f)
 
     # # Update eval config batch size
