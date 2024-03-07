@@ -890,6 +890,7 @@ class Params:
     intermediate_dim_mlp: int = 512
     n_layers: int = 8
     n_heads: int = 8
+    n_heads_kv: int = 8
     vocab_size: int = -1
     norm_eps: float = 1e-5
     seq_len: int = 2048
@@ -948,6 +949,7 @@ def create_params(args):
             intermediate_dim_mlp=cfg.get("intermediate_dim_mlp", 256 * ((int(2 * 4 * cfg["hidden_dim"] / 3) + 256 - 1) // 256)),
             n_layers=cfg["n_layers"],
             n_heads=cfg["n_heads"],
+            n_heads_kv=cfg.get("n_heads_kv", cfg["n_heads"]),
             seq_len=cfg["seq_len"],
             vocab_size=cfg["vocab_size"],
             post_embed_gemmanorm=cfg.get("post_embed_gemmanorm", False),
