@@ -14,5 +14,6 @@ wandb
 tmp
 attention_logs
 not_val_llama_shard
+not_val_llama_shard
 training/eval_data
 

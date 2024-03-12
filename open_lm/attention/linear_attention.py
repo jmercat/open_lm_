@@ -37,7 +37,7 @@ class LinearAttn(nn.Module):
             # self.head_dim,
             # eps=args.norm_eps,
         # )
-        self._totrain_gn = nn.GroupNorm(num_groups=args.n_heads, num_channels=args.n_heads * self.head_dim, affine=False)
+        # self._totrain_gn = nn.GroupNorm(num_groups=args.n_heads, num_channels=args.n_heads * self.head_dim, affine=False)
         
         self._totrain_embed = nn.Linear(
             args.n_heads * self.head_dim,
@@ -139,15 +139,16 @@ class LinearAttn(nn.Module):
     def _output(self, output: torch.Tensor):
         output = output.transpose(1, 2).contiguous()
         batchsize, seqlen = output.shape[:2]
-        normed = self._totrain_gn(
-            output.reshape(batchsize * seqlen, self.head_dim * self.n_heads)
-        )
+        # normed = self._totrain_gn(
+        #     output.reshape(batchsize * seqlen, self.head_dim * self.n_heads)
+        # )
         # normed = self._totrain_head_norm(output)
-        normed = normed.view(batchsize, seqlen, self.head_dim * self.n_heads)
+        # normed = normed.view(batchsize, seqlen, self.head_dim * self.n_heads)
 
         # out proj
         # print(normed.dtype, self.out_proj.weight.dtype)
-        output = self.out_proj(normed)
+        # output = self.out_proj(normed)
+        output = self.out_proj(output.view(batchsize, seqlen, self.n_heads * self.head_dim))
 
         return output
 

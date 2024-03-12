@@ -5,13 +5,15 @@ import torch
 import torch.nn as nn
 from torch.nn import functional as F
 import xformers.ops as xops
-from open_lm.attention.linear_kernel import linear_attn_func, loop_linear_attn_func, linear_quadratic_attn_func, lightning_attn_func, linear_attn_decay_func, depth_slope_tensor
+from open_lm.attention.linear_kernel import linear_attn_func, linear_norm_attn_func, loop_linear_attn_func, linear_quadratic_attn_func, lightning_attn_func, linear_attn_decay_func, depth_slope_tensor
 from open_lm.attention.triton_linear_kernel import triton_linear_attn_func
 from open_lm.attention import ATTN_ACTIVATIONS, ATTN_SEQ_SCALARS
 
 def get_linear_attn_func(args, projection_factor=1.0, depth: int = None):
     if args.attn_params.name == "linear_attn":
         return linear_attn_func, do_forward_chunk_linear, do_forward_recurrent
+    elif args.attn_params.name == "linear_norm_attn":
+        return linear_norm_attn_func, None, None
     elif args.attn_params.name == "loop_linear_attn":
         return partial(loop_linear_attn_func, block_size=args.attn_params.block_size), do_forward_chunk_loop, do_forward_recurrent
     elif args.attn_params.name == "fast_linear_attn":
