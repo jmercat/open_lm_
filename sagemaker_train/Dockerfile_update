@@ -12,7 +12,8 @@ COPY . /opt/ml/code/
 RUN rm -f /opt/ml/code/setup.py
 RUN rm -f /opt/ml/code/requirements.txt
 
-ENV NCCL_DEBUG=info
+ENV # this environment variable is used by SageMaker to output debug information
+ENV NCCL_DEBUG INFO
 
 # ENV SAGEMAKER_PROGRAM eval/eval_openlm_new.py
 ENV SAGEMAKER_PROGRAM open_lm/main.py
