@@ -9,5 +9,6 @@
     "qk_norm": true,
     "model_norm": "gain_only_lp_layer_norm",
     "positional_embedding_type": "rotary",
-    "attn_name": "xformers_attn"
+    "qk_norm_type": "after",
+    "attn_name": "lightning_attn"
 }

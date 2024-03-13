@@ -56,6 +56,13 @@ def add_model_args(parser):
         help="apply --model-norm to qk as in: https://arxiv.org/abs/2302.05442. This might be overridden by the model config.",
     )
     parser.add_argument(
+        "--qk-norm-type",
+        type=str,
+        default="before",
+        choices=["before", "after"],
+        help="Sets where to apply qk norm in case of linear attention it can be after q, k projection or after q, k kernel embedding."
+    )
+    parser.add_argument(
         "--positional-embedding-type",
         type=str,
         choices=["rotary", "head_rotary", "llama_rotary", "relative_bias", "identity"],
@@ -900,6 +907,7 @@ class Params:
     norm_name: str = "default_layer_norm"
     attn_params: AttnParams = AttnParams()
     apply_qk_norm: bool = False
+    qk_norm_type: str = "before"
     moe_loss_weight: float = 0.1
     moe_capacity_factor: float = 1.25
     moe_expert_model_parallelism: bool = False
@@ -964,6 +972,7 @@ def create_params(args):
                 # cfg.get("attn_block_size", args.attn_block_size),
             ),
             apply_qk_norm=cfg.get("qk_norm", args.qk_norm),
+            qk_norm_type=cfg.get("qk_norm_type", args.qk_norm_type),
             positional_embedding_type=cfg.get("positional_embedding_type", args.positional_embedding_type),
             rotary_base_frequency=cfg.get("rotary_base_frequency", args.rotary_base_frequency),
             ffn_type=cfg.get("ffn_type", args.ffn_type),

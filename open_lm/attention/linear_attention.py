@@ -31,6 +31,7 @@ class LinearAttn(nn.Module):
         self.pos_embed = get_pos_embed(args2)
         self.linear_attn_fn, self.do_forward_chunk, self.do_forward_recurrent = get_linear_attn_func(args, projection_factor)
         self.apply_qk_norm = args.apply_qk_norm
+        self.qk_norm_type = args.qk_norm_type
 
         # self._totrain_head_norm = args.norm_type(
             # self.head_dim,
@@ -99,14 +100,19 @@ class LinearAttn(nn.Module):
         queries, keys, vals = self.in_proj(x).split([self.n_heads * self.head_dim, self.n_heads_kv * self.head_dim, self.n_heads_kv * self.head_dim], dim=-1)
 
         vals = vals.view(batchsize, seqlen, self.n_heads_kv, self.head_dim)
-        queries = self._totrain_q_norm(queries).view(batchsize, seqlen, self.n_heads, int(self.head_dim * self.projection_factor))
-        keys = self._totrain_k_norm(keys).view(batchsize, seqlen, self.n_heads_kv, int(self.head_dim * self.projection_factor))
+        if self.qk_norm_type == "before":
+            queries = self._totrain_q_norm(queries)
+            keys = self._totrain_k_norm(keys)
         
         queries = F.relu(self._totrain_embed(queries.view(batchsize, seqlen, self.n_heads * self.head_dim))).view(batchsize, seqlen, self.n_heads, int(self.head_dim * self.projection_factor))
         if self.n_heads != self.n_heads_kv:
             keys = F.relu(self._totrain_embed_kv(keys.view(batchsize, seqlen, self.n_heads_kv * self.head_dim))).view(batchsize, seqlen, self.n_heads_kv, int(self.head_dim * self.projection_factor))
         else:
             keys = F.relu(self._totrain_embed(keys.view(batchsize, seqlen, self.n_heads_kv * self.head_dim))).view(batchsize, seqlen, self.n_heads_kv, int(self.head_dim * self.projection_factor))
+
+        if self.qk_norm_type == "after":
+            queries = self._totrain_q_norm(queries.view(batchsize, seqlen, self.n_heads * int(self.head_dim * self.projection_factor))).view(batchsize, seqlen, self.n_heads, int(self.head_dim * self.projection_factor))
+            keys = self._totrain_k_norm(keys.view(batchsize, seqlen, self.n_heads_kv * int(self.head_dim * self.projection_factor))).view(batchsize, seqlen, self.n_heads_kv, int(self.head_dim * self.projection_factor))
 
         keys = self.repeat_kv(keys, n_rep=self.n_heads // self.n_heads_kv)
         vals = self.repeat_kv(vals, n_rep=self.n_heads // self.n_heads_kv)

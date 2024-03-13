@@ -8,7 +8,7 @@
     "weight_tying": false,
     "qk_norm": true,
     "model_norm": "gain_only_lp_layer_norm",
-    "positional_embedding_type": "identity",
+    "positional_embedding_type": "rotary",
     "attn_name": "lightning_attn",
-    "attn_block_size": 512
+    "attn_block_size": null
 }
