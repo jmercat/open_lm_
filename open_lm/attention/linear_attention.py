@@ -10,10 +10,12 @@ import torch.nn.functional as F
 from open_lm.attention.utils import get_linear_attn_func
 from open_lm.attention.utils import BiasLayer
 from open_lm.norms import get_norm_class
+from open_lm.attention.attention_logger import AttentionLoggerSingleton
 
 class LinearAttn(nn.Module):
     def __init__(self, layer_id, args: Params, projection_factor=1.0):
         super().__init__()
+        self.layer_id = layer_id
         self.params = args
         self.n_heads = args.n_heads
         self.n_heads_kv = args.n_heads_kv
@@ -64,10 +66,11 @@ class LinearAttn(nn.Module):
         torch.nn.init.trunc_normal_(self.out_proj.weight, std=std, a=-3 * std, b=3 * std)
 
         # initialize norm layers for queries and keys if needed
+        shape_norm = self.n_heads * self.head_dim if args.qk_norm_type == "before" else args.n_heads * int(projection_factor * self.head_dim)
         NormClass = get_norm_class(args.norm_name)
         self._totrain_q_norm = (
             NormClass(
-                self.n_heads * self.head_dim,
+                shape_norm,
                 eps=args.norm_eps,
             )
             if self.apply_qk_norm
@@ -75,7 +78,7 @@ class LinearAttn(nn.Module):
         )
         self._totrain_k_norm = (
             NormClass(
-                self.n_heads * self.head_dim,
+                shape_norm,
                 eps=args.norm_eps,
             )
             if self.apply_qk_norm
@@ -110,12 +113,13 @@ class LinearAttn(nn.Module):
         else:
             keys = F.relu(self._totrain_embed(keys.view(batchsize, seqlen, self.n_heads_kv * self.head_dim))).view(batchsize, seqlen, self.n_heads_kv, int(self.head_dim * self.projection_factor))
 
-        if self.qk_norm_type == "after":
-            queries = self._totrain_q_norm(queries.view(batchsize, seqlen, self.n_heads * int(self.head_dim * self.projection_factor))).view(batchsize, seqlen, self.n_heads, int(self.head_dim * self.projection_factor))
-            keys = self._totrain_k_norm(keys.view(batchsize, seqlen, self.n_heads_kv * int(self.head_dim * self.projection_factor))).view(batchsize, seqlen, self.n_heads_kv, int(self.head_dim * self.projection_factor))
 
         keys = self.repeat_kv(keys, n_rep=self.n_heads // self.n_heads_kv)
         vals = self.repeat_kv(vals, n_rep=self.n_heads // self.n_heads_kv)
+
+        if self.qk_norm_type == "after":
+            queries = self._totrain_q_norm(queries.view(batchsize, seqlen, self.n_heads * int(self.head_dim * self.projection_factor))).view(batchsize, seqlen, self.n_heads, int(self.head_dim * self.projection_factor))
+            keys = self._totrain_k_norm(keys.view(batchsize, seqlen, self.n_heads_kv * int(self.head_dim * self.projection_factor))).view(batchsize, seqlen, self.n_heads_kv, int(self.head_dim * self.projection_factor))
 
         queries, keys, vals = self.pos_embed(
             queries,
@@ -124,17 +128,14 @@ class LinearAttn(nn.Module):
             offset=offset,
         )
 
-        # queries = (
-        #     1 + self._totrain_q_embed(queries.view(batchsize, seqlen, self.n_heads * self.head_dim))
-        # ) * queries.view(batchsize, seqlen, self.n_heads * self.head_dim)
-        # keys = (1 + self._totrain_k_embed(keys.view(batchsize, seqlen, self.n_heads * self.head_dim))) * keys.view(
-        #     batchsize, seqlen, self.n_heads * self.head_dim
-        # )
-
         queries = queries.transpose(1, 2).contiguous()
-        keys = keys.transpose(1, 2).contiguous() * self.qk_scale
+        keys = keys.transpose(1, 2).contiguous()
         vals = vals.transpose(1, 2).contiguous()
-        return queries, keys, vals
+
+        logger = AttentionLoggerSingleton()
+        logger.log_attention(self.layer_id, queries, keys, vals)
+
+        return queries, keys * self.qk_scale, vals
 
     def _output(self, output: torch.Tensor):
         output = output.transpose(1, 2).contiguous()

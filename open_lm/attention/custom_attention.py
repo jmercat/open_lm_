@@ -7,6 +7,7 @@ from open_lm.params import Params
 from open_lm.positional_embedding import get_pos_embed
 from open_lm.attention.utils import get_attn_func
 from open_lm.norms import get_norm_class
+from open_lm.attention.attention_logger import AttentionLoggerSingleton
 
 
 class CustomAttn(nn.Module):
@@ -88,6 +89,9 @@ class CustomAttn(nn.Module):
 
         if use_cache:
             past_key_value = [keys, vals]
+
+        logger = AttentionLoggerSingleton()
+        logger.log_attention(self.layer_id, queries, keys, vals)
 
         output = self.attn_fn(
             queries,
