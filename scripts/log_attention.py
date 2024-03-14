@@ -1,16 +1,20 @@
 import argparse
 
+import torch
+import yaml
+
 from open_lm.attention.attention_logger import AttentionLoggerSingleton
 from open_lm.evaluate import evaluate
 from open_lm.params import add_training_args, add_model_args, create_params
 from open_lm.model import Transformer
 from open_lm.data import get_dataset_fn
 
-logger = AttentionLoggerSingleton(log_file="attention_logs/attention_qkv_log_test.json")
+logger = AttentionLoggerSingleton(log_file="attention_logs/attention_qkv_log_mistral.json")
 
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--checkpoint")
+parser.add_argument("--params", type=str, help="Path to the params file")
 parser.add_argument("--input-shard", type=str)
 parser.add_argument("--device", default="cuda", type=str)
 parser.add_argument("--tokenizer", default="EleutherAI/gpt-neox-20b", type=str)
@@ -22,6 +26,14 @@ parser.add_argument("--num-batch-limit", default=5, type=int)
 add_model_args(parser)
 add_training_args(parser)
 args = parser.parse_args()
+
+# Update the config to use batch size, avoid wandb failure, set validation set, and set precision to float32
+with open(args.params, "r") as f:
+    params = yaml.safe_load(f)
+for arg in vars(args):
+    if arg in params:
+        setattr(args, arg, params[arg])
+
 args.val_data = [args.input_shard]
 args.per_gpu_val_batch_size = args.batch_size
 args.world_size = 1
@@ -30,10 +42,18 @@ args.distributed = False
 args.wandb = False
 args.save_to_disk = False
 
+breakpoint()
 model = Transformer(create_params(args)).to(args.device)
+checkpoint = torch.load(args.checkpoint)
+state_dict = checkpoint["state_dict"]
+state_dict = {x.replace("module.", ""): y for x, y in state_dict.items()}
+# for k in list(state_dict.keys()):
+#     if k.endswith("attention.bias") or k.endswith("inv_freq"):
+#         del state_dict[k]
+model.load_state_dict(state_dict, strict=not args.load_not_strict)
 
 data = {"val": get_dataset_fn(args.dataset_type)(
-        args, is_train=False, tokenizer=args.tokenizer, data_key="json"
+        args, is_train=False, tokenizer=args.tokenizer, data_key=args.data_key
     )
 }
 data["val"].dataloader.num_batches = args.num_batch_limit

@@ -233,7 +233,13 @@ def do_forward_chunk_triton(queries, keys, vals, s, causal: bool, qk_scale: floa
 class BiasLayer(nn.Module):
     def __init__(self, dim: int):
         super().__init__()
-        self.bias = nn.Parameter(torch.zeros(dim))
+        self.bias = nn.parameter.Parameter(torch.empty(dim))
+        self.fan_in = dim
+        self.reset_parameters()
+        
+    def reset_parameters(self):
+        bound = 1 / math.sqrt(self.fan_in)
+        nn.init.uniform_(self.bias, -bound, bound)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return x + self.bias

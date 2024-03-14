@@ -39,8 +39,10 @@ class LinearAttn(nn.Module):
             # self.head_dim,
             # eps=args.norm_eps,
         # )
-        # self._totrain_gn = nn.GroupNorm(num_groups=args.n_heads, num_channels=args.n_heads * self.head_dim, affine=False)
+        self._totrain_gn = nn.GroupNorm(num_groups=args.n_heads, num_channels=args.n_heads * self.head_dim, affine=False)
         
+
+        # self._totrain_embed = BiasLayer(args.n_heads * self.head_dim)
         self._totrain_embed = nn.Linear(
             args.n_heads * self.head_dim,
             args.n_heads * int(projection_factor * self.head_dim),
@@ -118,8 +120,8 @@ class LinearAttn(nn.Module):
         vals = self.repeat_kv(vals, n_rep=self.n_heads // self.n_heads_kv)
 
         if self.qk_norm_type == "after":
-            queries = self._totrain_q_norm(queries.view(batchsize, seqlen, self.n_heads * int(self.head_dim * self.projection_factor))).view(batchsize, seqlen, self.n_heads, int(self.head_dim * self.projection_factor))
-            keys = self._totrain_k_norm(keys.view(batchsize, seqlen, self.n_heads_kv * int(self.head_dim * self.projection_factor))).view(batchsize, seqlen, self.n_heads_kv, int(self.head_dim * self.projection_factor))
+            queries = self._totrain_q_norm(queries.reshape(batchsize, seqlen, self.n_heads * int(self.head_dim * self.projection_factor))).view(batchsize, seqlen, self.n_heads, int(self.head_dim * self.projection_factor))
+            keys = self._totrain_k_norm(keys.reshape(batchsize, seqlen, self.n_heads * int(self.head_dim * self.projection_factor))).view(batchsize, seqlen, self.n_heads, int(self.head_dim * self.projection_factor))
 
         queries, keys, vals = self.pos_embed(
             queries,
@@ -140,16 +142,15 @@ class LinearAttn(nn.Module):
     def _output(self, output: torch.Tensor):
         output = output.transpose(1, 2).contiguous()
         batchsize, seqlen = output.shape[:2]
-        # normed = self._totrain_gn(
-        #     output.reshape(batchsize * seqlen, self.head_dim * self.n_heads)
-        # )
+        normed = self._totrain_gn(
+            output.reshape(batchsize * seqlen, self.head_dim * self.n_heads)
+        )
         # normed = self._totrain_head_norm(output)
-        # normed = normed.view(batchsize, seqlen, self.head_dim * self.n_heads)
+        normed = normed.view(batchsize, seqlen, self.head_dim * self.n_heads)
 
         # out proj
         # print(normed.dtype, self.out_proj.weight.dtype)
-        # output = self.out_proj(normed)
-        output = self.out_proj(output.view(batchsize, seqlen, self.n_heads * self.head_dim))
+        output = self.out_proj(normed)
 
         return output
 

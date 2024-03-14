@@ -19,6 +19,7 @@ from open_lm.meters import (
     ConfidenceIntervalMeter,
     gather_meters,
 )
+from open_lm.attention.attention_logger import AttentionLoggerSingleton
 
 
 @torch.inference_mode()
@@ -49,6 +50,7 @@ def evaluate(model, data, start_epoch, args, writer):
 
     end = time.time()
     loss = torch.nn.CrossEntropyLoss(reduction="none")
+    logger = AttentionLoggerSingleton()
 
     # by default the dataloader will be exhausted
     for i, batch in enumerate(dataloader):
@@ -57,6 +59,7 @@ def evaluate(model, data, start_epoch, args, writer):
 
         (texts,) = batch
         texts = torch.LongTensor(texts).to(device)
+        logger.log_tokens(texts)
 
         data_time_m.update(time.time() - end)
 

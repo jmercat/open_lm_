@@ -7,6 +7,7 @@ from datetime import datetime
 from pathlib import Path
 
 import boto3
+import sagemaker
 from sagemaker.pytorch import PyTorch
 from sagemaker_ssh_helper.wrapper import SSHEstimatorWrapper
 
@@ -155,6 +156,8 @@ def main_after_setup_move(args):
     assert role is not None, "Please provide a role to launch the job on SageMaker."
 
     role_name = role.split(["/"][-1])
+    boto_session = boto3.session.Session(region_name=args.region)
+    sagemaker_session = sagemaker.Session(boto_session=boto_session)
     print(f"SageMaker Execution Role:{role}")
     print(f"The name of the Execution role: {role_name[-1]}")
 
@@ -162,8 +165,7 @@ def main_after_setup_move(args):
     account = client.get_caller_identity()["Account"]
     print(f"AWS account:{account}")
 
-    session = boto3.session.Session()
-    region = session.region_name
+    region = boto_session.region_name
     print(f"AWS region:{region}")
 
     ##########
@@ -194,8 +196,12 @@ def main_after_setup_move(args):
 
     job_name = get_job_name(base_job_name, args.job_suffix)
 
-    output_root = f"s3://tri-ml-sandbox-16011-us-east-1-datasets/sagemaker/{args.user}/{NAME}/"
-    output_s3 = os.path.join(output_root, job_name)
+    if region == "us-east-1":
+        output_root = f"s3://tri-ml-sandbox-16011-us-east-1-datasets/sagemaker/{args.user}/{NAME}/"
+        output_s3 = os.path.join(output_root, job_name)
+    elif region == "us-west-2":
+        output_root = f"s3://tri-ml-sagemaker-west-2/{args.user}/{NAME}/"
+        output_s3 = os.path.join(output_root, job_name)
 
     print(hyperparameters)
     
@@ -205,6 +211,7 @@ def main_after_setup_move(args):
     estimator_args = {
         "source_dir": entrypoint_dir,
         "entry_point": args.entry_point,
+        "sagemaker_session": sagemaker_session,
         "base_job_name": base_job_name,
         "hyperparameters": hyperparameters,
         "role": role,

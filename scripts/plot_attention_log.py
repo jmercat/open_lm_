@@ -18,18 +18,25 @@ def plot_attention_matrix(attention_matrix, title):
 def save_plot(output_dir, title):
     if output_dir:
         plt.savefig(os.path.join(output_dir, f"{title}.png"))
-    plt.show()
+    # plt.show()
 
 
 def compute_linear_attention(q, k):
     d = q.shape[-1]
-    return torch.matmul(q.transpose(1, 2), k.transpose(1, 2).transpose(-2, -1)) / torch.sqrt(torch.tensor(d, dtype=torch.float))
+    attention_matrices = torch.matmul(q.transpose(1, 2), k.transpose(1, 2).transpose(-2, -1)) / torch.sqrt(torch.tensor(d, dtype=torch.float))
+    # mask the upper triangular part
+    mask = torch.tril(torch.ones_like(attention_matrices[:1, :1]), diagonal=0) == 0
+    attention_matrices = attention_matrices.masked_fill(mask, float(0.0))
+    return attention_matrices
 
 
 def compute_softmax_attention(q, k):
     d = q.shape[-1]
-    return torch.softmax(torch.matmul(q.transpose(1, 2), k.transpose(1, 2).transpose(-2, -1)) / torch.sqrt(torch.tensor(d, dtype=torch.float)), dim=-1)
-
+    attention_matrices = torch.softmax(torch.matmul(q.transpose(1, 2), k.transpose(1, 2).transpose(-2, -1)) / torch.sqrt(torch.tensor(d, dtype=torch.float)), dim=-1)
+    # mask the upper triangular part
+    mask = torch.tril(torch.ones_like(attention_matrices[:1, :1]), diagonal=0) == 0
+    attention_matrices = attention_matrices.masked_fill(mask, float(0.0))
+    return attention_matrices
 
 def plot_attention_matrices(args, attention_matrices, title, layer_idx):
     if args.output_dir:

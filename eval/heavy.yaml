@@ -20,7 +20,7 @@ model:
 
 load_path: # Add your (optional) Composer checkpoint path here!
 
-device_eval_batch_size: 2
+device_eval_batch_size: 4
 
 # FSDP config for model sharding
 fsdp_config:

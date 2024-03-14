@@ -43,7 +43,7 @@ def main_wrapper():
     parser.add_argument("--model-s3-path", type=str, required=True, help="S3 path to model")
     parser.add_argument("--batch-size", type=int, default=8, help="Batch size")
     parser.add_argument("--entry-point", default="eval/eval_openlm_new.py", help="Entry point to run")
-    parser.add_argument("--eval-size", default="light", choices=["light", "medium", "heavy", "hs", "hs20"], help="Eval size")
+    parser.add_argument("--eval-size", default="light", choices=["light", "medium", "heavy", "hs", "hs20", "arc_0"], help="Eval size")
     parser.add_argument("--tokenizer", default="EleutherAI/gpt-neox-20b", help="Tokenizer")
     parser.add_argument("--cfg-path", default=None, help="Path to config")
     parser.add_argument("--output-dir", default="s3://tri-ml-datasets/openlm/eval/", help="Output file")
