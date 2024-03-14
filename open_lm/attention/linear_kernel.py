@@ -112,7 +112,7 @@ def linear_norm_attn_func(q, k, v, causal: bool, qk_scale: float) -> torch.Tenso
     mask = torch.tril(torch.ones_like(lin_attention[:1, :1]), diagonal=0) == 0
     lin_attention = lin_attention.masked_fill(mask, float(0.0))
     output = lin_attention @ v  # (B, nh, T, T) x (B, nh, T, h[s) -> (B, nh, T, hs)
-    norm = torch.clamp_min(torch.einsum("nhld, nhld->nhl", q, k.cumsum(2)), 1e-3)
+    norm = torch.clamp_min(torch.einsum("nhld, nhld->nhl", q, k.cumsum(2)), 1e-6)
     return output / norm.unsqueeze(-1)
 
 

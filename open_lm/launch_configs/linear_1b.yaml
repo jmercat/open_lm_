@@ -16,8 +16,8 @@ name: "linear_1b_100b_scratch_llama_tokenizer"
 precision: "amp_bfloat16"
 report-to: "wandb"
 seed: 124
-dataset-manifest: ["s3://tri-ml-datasets/openlm/dcnlp/datasets/rw_original_llama/manifest.jsonl"]
-train-num-samples: 2_000_000_000
+dataset-manifest: ["s3://tri-ml-datasets/openlm/dcnlp/datasets/refined_web_tokenized/manifest.jsonl"]
+train-num-samples: 1_000_000_000
 wandb-project-name: "lm1"
 workers: 4
 logs: /opt/ml/checkpoints/
@@ -30,6 +30,7 @@ fsdp-amp: True
 fsdp-pure-bf16: False
 lr: 3.e-4
 lr-cooldown-end: 1.e-5
+warmup: 1000
 warmup: 1000
 wd: 0.1
 z-loss-coefficient: 1.e-4
