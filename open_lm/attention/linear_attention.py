@@ -110,12 +110,13 @@ class LinearAttn(nn.Module):
         else:
             keys = F.relu(self._totrain_embed(keys.view(batchsize, seqlen, self.n_heads_kv * self.head_dim))).view(batchsize, seqlen, self.n_heads_kv, int(self.head_dim * self.projection_factor))
 
-        if self.qk_norm_type == "after":
-            queries = self._totrain_q_norm(queries.view(batchsize, seqlen, self.n_heads * int(self.head_dim * self.projection_factor))).view(batchsize, seqlen, self.n_heads, int(self.head_dim * self.projection_factor))
-            keys = self._totrain_k_norm(keys.view(batchsize, seqlen, self.n_heads_kv * int(self.head_dim * self.projection_factor))).view(batchsize, seqlen, self.n_heads_kv, int(self.head_dim * self.projection_factor))
 
         keys = self.repeat_kv(keys, n_rep=self.n_heads // self.n_heads_kv)
         vals = self.repeat_kv(vals, n_rep=self.n_heads // self.n_heads_kv)
+
+        if self.qk_norm_type == "after":
+            queries = self._totrain_q_norm(queries.view(batchsize, seqlen, self.n_heads * int(self.head_dim * self.projection_factor))).view(batchsize, seqlen, self.n_heads, int(self.head_dim * self.projection_factor))
+            keys = self._totrain_k_norm(keys.view(batchsize, seqlen, self.n_heads * int(self.head_dim * self.projection_factor))).view(batchsize, seqlen, self.n_heads, int(self.head_dim * self.projection_factor))
 
         queries, keys, vals = self.pos_embed(
             queries,
