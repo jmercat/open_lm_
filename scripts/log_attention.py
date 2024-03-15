@@ -9,7 +9,6 @@ from open_lm.params import add_training_args, add_model_args, create_params
 from open_lm.model import Transformer
 from open_lm.data import get_dataset_fn
 
-logger = AttentionLoggerSingleton(log_file="attention_logs/attention_qkv_log_mistral.json")
 
 
 parser = argparse.ArgumentParser()
@@ -26,13 +25,25 @@ parser.add_argument("--num-batch-limit", default=5, type=int)
 add_model_args(parser)
 add_training_args(parser)
 args = parser.parse_args()
+base_name = args.checkpoint.split("/")[-1].split(".")[0]
+logger = AttentionLoggerSingleton(log_file=f"attention_logs/attention_qkv_log_{base_name}.json")
 
 # Update the config to use batch size, avoid wandb failure, set validation set, and set precision to float32
 with open(args.params, "r") as f:
     params = yaml.safe_load(f)
 for arg in vars(args):
     if arg in params:
-        setattr(args, arg, params[arg])
+        # Try to cast params[arg] to the type of args.arg
+        if params[arg] == "None":
+            new_arg = None
+        else:
+            try:
+                type_cast = type(getattr(args, arg))
+                new_arg = type_cast(params[arg])
+            except:
+                new_arg = params[arg]
+
+        setattr(args, arg, new_arg)
 
 args.val_data = [args.input_shard]
 args.per_gpu_val_batch_size = args.batch_size
@@ -41,8 +52,10 @@ args.rank = 0
 args.distributed = False
 args.wandb = False
 args.save_to_disk = False
+args.train_data_upsampling_factors = None
+args.val_num_samples = 0
+args.train_num_samples = 0
 
-breakpoint()
 model = Transformer(create_params(args)).to(args.device)
 checkpoint = torch.load(args.checkpoint)
 state_dict = checkpoint["state_dict"]

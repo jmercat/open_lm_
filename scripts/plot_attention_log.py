@@ -23,7 +23,8 @@ def save_plot(output_dir, title):
 
 def compute_linear_attention(q, k):
     d = q.shape[-1]
-    attention_matrices = torch.matmul(q.transpose(1, 2), k.transpose(1, 2).transpose(-2, -1)) / torch.sqrt(torch.tensor(d, dtype=torch.float))
+    attention_matrices = torch.matmul(q, k.transpose(-2, -1)) / torch.sqrt(torch.tensor(d, dtype=torch.float))
+
     # mask the upper triangular part
     mask = torch.tril(torch.ones_like(attention_matrices[:1, :1]), diagonal=0) == 0
     attention_matrices = attention_matrices.masked_fill(mask, float(0.0))
@@ -33,6 +34,7 @@ def compute_linear_attention(q, k):
 def compute_softmax_attention(q, k):
     d = q.shape[-1]
     attention_matrices = torch.softmax(torch.matmul(q.transpose(1, 2), k.transpose(1, 2).transpose(-2, -1)) / torch.sqrt(torch.tensor(d, dtype=torch.float)), dim=-1)
+
     # mask the upper triangular part
     mask = torch.tril(torch.ones_like(attention_matrices[:1, :1]), diagonal=0) == 0
     attention_matrices = attention_matrices.masked_fill(mask, float(0.0))
@@ -70,42 +72,51 @@ if __name__ == "__main__":
     parser.add_argument("--output-dir", type=str, default=None, help="Output directory for saving plots")
     args = parser.parse_args()
 
-    logger = AttentionLogger(args.log_file)
-    logger.load_from_disk()
+    if args.log_file:
+        logger = AttentionLogger(args.log_file)
+        logger.load_from_disk()
+
+    if args.linear_log_file:
+        linear_logger = AttentionLogger(args.linear_log_file)
+        linear_logger.load_from_disk()
 
     if args.layer_index is None:
-        loop_layers = range(logger.num_layers())
+        if args.log_file:
+            loop_layers = range(logger.num_layers())
+        elif args.linear_log_file:
+            loop_layers = range(linear_logger.num_layers())
     else:
         loop_layers = [args.layer_index]
 
     for layer_index in loop_layers:
-        q, k, _ = logger.load_attention(layer_index)
+        if args.log_file:
+            q, k, _ = logger.load_attention(layer_index)
 
         if args.linear_log_file:
-            linear_logger = AttentionLogger(args.linear_log_file)
-            linear_logger.load_from_disk()
             linear_q, linear_k, _ = linear_logger.load_attention(layer_index)
 
         if args.head_index is not None:
-            q = q[:, :, args.head_index:args.head_index + 1]
-            k = k[:, :, args.head_index:args.head_index + 1]
+            if args.log_file:
+                q = q[:, :, args.head_index:args.head_index + 1]
+                k = k[:, :, args.head_index:args.head_index + 1]
             if args.linear_log_file:
                 linear_q = linear_q[:, :, args.head_index:args.head_index + 1]
                 linear_k = linear_k[:, :, args.head_index:args.head_index + 1]
 
         if args.sample_index is not None:
-            q = q[args.sample_index:args.sample_index+1]
-            k = k[args.sample_index:args.sample_index+1]
+            if args.log_file:
+                q = q[args.sample_index:args.sample_index + 1]
+                k = k[args.sample_index:args.sample_index + 1]
             if args.linear_log_file:
-                linear_q = linear_q[args.sample_index:args.sample_index+1]
-                linear_k = linear_k[args.sample_index:args.sample_index+1]
-            
-        attention_matrices = compute_softmax_attention(q, k)
+                linear_q = linear_q[args.sample_index:args.sample_index + 1]
+                linear_k = linear_k[args.sample_index:args.sample_index + 1]
 
-        base_name = os.path.basename(args.log_file).split(".")[0]
-        plot_attention_matrices(args, attention_matrices, base_name, layer_index)
+
+        if args.log_file:
+            attention_matrices = compute_softmax_attention(q, k)
+            base_name = os.path.basename(args.log_file).split(".")[0]
+            plot_attention_matrices(args, attention_matrices, base_name, layer_index)
         if args.linear_log_file:
             linear_attention_matrices = compute_linear_attention(linear_q, linear_k)
             base_name = os.path.basename(args.linear_log_file).split(".")[0]
             plot_attention_matrices(args, linear_attention_matrices, base_name, layer_index)
-    

@@ -101,6 +101,18 @@ icl_tasks:
   icl_task_type: multiple_choice
   continuation_delimiter: "\nAnswer: " # this separates questions from answers
 -
+  label: arc_easy_zeroshot
+  dataset_uri: local_data/world_knowledge/arc_easy.jsonl
+  num_fewshot: [0]
+  icl_task_type: multiple_choice
+  continuation_delimiter: "\nAnswer: " # this separates questions from answers
+-
+  label: arc_challenge_zeroshot
+  dataset_uri: local_data/world_knowledge/arc_challenge.jsonl
+  num_fewshot: [0]
+  icl_task_type: multiple_choice
+  continuation_delimiter: "\nAnswer: " # this separates questions from answers
+-
   label: mmlu
   dataset_uri: local_data/world_knowledge/mmlu.jsonl
   num_fewshot: [5]
