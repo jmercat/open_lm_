@@ -23,7 +23,7 @@ class LinearAttn(nn.Module):
         self.projection_factor = projection_factor
         self.in_proj = nn.Linear(args.dim, (args.n_heads + 2 * self.n_heads_kv) * self.head_dim, bias=False)
         self.out_proj = nn.Linear(args.n_heads * self.head_dim, args.dim, bias=False)
-        self.out_gate = nn.Linear(args.n_heads * self.head_dim, args.dim, bias=False)
+        self.out_gate = nn.Linear(args.n_heads * self.head_dim, args.dim, bias=True)
         self.gate_act = nn.SiLU()
         args2 = Params(
             dim=int(args.dim * projection_factor),
@@ -144,15 +144,16 @@ class LinearAttn(nn.Module):
     def _output(self, output: torch.Tensor, gate_input: torch.Tensor = None):
         output = output.transpose(1, 2).contiguous()
         batchsize, seqlen = output.shape[:2]
+        # normed = self._totrain_head_norm(output)
+        if gate_input is not None:
+            gate = self.gate_act(self.out_gate(gate_input))
+            output = output.reshape(batchsize, seqlen, self.head_dim * self.n_heads)
+            output = output * gate
+
         normed = self._totrain_gn(
             output.reshape(batchsize * seqlen, self.head_dim * self.n_heads)
         )
-        # normed = self._totrain_head_norm(output)
         normed = normed.view(batchsize, seqlen, self.head_dim * self.n_heads)
-        if gate_input is not None:
-            gate = self.gate_act(self.out_gate(gate_input))
-            normed = normed * gate
-
         # out proj
         # print(normed.dtype, self.out_proj.weight.dtype)
         output = self.out_proj(normed)
