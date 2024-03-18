@@ -908,6 +908,7 @@ class Params:
     attn_params: AttnParams = AttnParams()
     apply_qk_norm: bool = False
     qk_norm_type: str = "before"
+    gate_type: str = "none"
     moe_loss_weight: float = 0.1
     moe_capacity_factor: float = 1.25
     moe_expert_model_parallelism: bool = False
@@ -973,6 +974,7 @@ def create_params(args):
             ),
             apply_qk_norm=cfg.get("qk_norm", args.qk_norm),
             qk_norm_type=cfg.get("qk_norm_type", args.qk_norm_type),
+            gate_type=cfg.get("gate_type", "none"),
             positional_embedding_type=cfg.get("positional_embedding_type", args.positional_embedding_type),
             rotary_base_frequency=cfg.get("rotary_base_frequency", args.rotary_base_frequency),
             ffn_type=cfg.get("ffn_type", args.ffn_type),

@@ -23,7 +23,8 @@ class LinearAttn(nn.Module):
         self.projection_factor = projection_factor
         self.in_proj = nn.Linear(args.dim, (args.n_heads + 2 * self.n_heads_kv) * self.head_dim, bias=False)
         self.out_proj = nn.Linear(args.n_heads * self.head_dim, args.dim, bias=False)
-        self.out_gate = nn.Linear(args.n_heads * self.head_dim, args.dim, bias=True)
+        gate_use_bias = True if args.gate_type in ["v2", "v3"] else False
+        self.out_gate = nn.Linear(args.n_heads * self.head_dim, args.dim, bias=gate_use_bias)
         self.gate_act = nn.SiLU()
         args2 = Params(
             dim=int(args.dim * projection_factor),
@@ -36,6 +37,7 @@ class LinearAttn(nn.Module):
         self.linear_attn_fn, self.do_forward_chunk, self.do_forward_recurrent = get_linear_attn_func(args, projection_factor)
         self.apply_qk_norm = args.apply_qk_norm
         self.qk_norm_type = args.qk_norm_type
+        self.gate_type = args.gate_type
 
         # self._totrain_head_norm = args.norm_type(
             # self.head_dim,
@@ -145,15 +147,20 @@ class LinearAttn(nn.Module):
         output = output.transpose(1, 2).contiguous()
         batchsize, seqlen = output.shape[:2]
         # normed = self._totrain_head_norm(output)
-                
+        assert self.gate_type in ["none", "v1", "v2", "v3"]
+
+        if self.gate_type == "v2":
+            gate = self.gate_act(self.out_gate(gate_input))
+            output = output.reshape(batchsize, seqlen, self.head_dim * self.n_heads)
+            output = output * gate
+
         normed = self._totrain_gn(
             output.reshape(batchsize * seqlen, self.head_dim * self.n_heads)
         )
         normed = normed.view(batchsize, seqlen, self.head_dim * self.n_heads)
         
-        if gate_input is not None:
+        if self.gate_type in ["v1", "v3"]:
             gate = self.gate_act(self.out_gate(gate_input))
-            # output = output.reshape(batchsize, seqlen, self.head_dim * self.n_heads)
             normed = normed * gate
 
         # out proj
