@@ -744,6 +744,12 @@ def add_training_args(parser):
         help="Mask the loss for a special pad token. Useful for sequences shorter than sequence lenght.",
     )
     parser.add_argument(
+        "--retrieval-task",
+        default=False,
+        action="store_true",
+        help="If true, we are training for a retrieval task."
+    )
+    parser.add_argument(
         "--ignore-parse-errors",
         action="store_true",
         default=False,
