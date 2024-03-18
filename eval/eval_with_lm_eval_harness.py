@@ -45,10 +45,19 @@ def check_and_download_data():
 
 @torch.no_grad()
 def evaluate(args):
-
     pprint(args)
 
+    harness_model = "open_lm"
+    temp_config_file_path = None
+    if args.config.startswith("s3://"):
+        temp_file_dir = "eval/sagemaker_scripts"
+        temp_config_file_path = f"{temp_file_dir}/{args.model}.json"
+        remote_sync(args.config, temp_config_file_path, "s3")
+        args.config = temp_config_file_path
+
     model_args = f"pretrained={args.model},checkpoint={args.checkpoint},tokenizer={args.tokenizer},config_file={args.config}"
+    if args.model.startswith("mamba"):
+        harness_model = "mamba_open_lm"
 
     print(f"model_args: {model_args}")  
     task_manager = TaskManager()
@@ -73,7 +82,7 @@ def evaluate(args):
         )
 
     results = evaluator.simple_evaluate(
-        model="open_lm",
+        model=harness_model,
         model_args=model_args,
         tasks=task_names,
         batch_size=args.batch_size,
@@ -83,6 +92,9 @@ def evaluate(args):
         numpy_random_seed=1234,
         torch_random_seed=1234,
     )
+
+    if temp_config_file_path is not None:
+        os.remove(temp_config_file_path)
 
     return results
 
