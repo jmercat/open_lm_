@@ -145,15 +145,17 @@ class LinearAttn(nn.Module):
         output = output.transpose(1, 2).contiguous()
         batchsize, seqlen = output.shape[:2]
         # normed = self._totrain_head_norm(output)
-        if gate_input is not None:
-            gate = self.gate_act(self.out_gate(gate_input))
-            output = output.reshape(batchsize, seqlen, self.head_dim * self.n_heads)
-            output = output * gate
-
+                
         normed = self._totrain_gn(
             output.reshape(batchsize * seqlen, self.head_dim * self.n_heads)
         )
         normed = normed.view(batchsize, seqlen, self.head_dim * self.n_heads)
+        
+        if gate_input is not None:
+            gate = self.gate_act(self.out_gate(gate_input))
+            # output = output.reshape(batchsize, seqlen, self.head_dim * self.n_heads)
+            normed = normed * gate
+
         # out proj
         # print(normed.dtype, self.out_proj.weight.dtype)
         output = self.out_proj(normed)
