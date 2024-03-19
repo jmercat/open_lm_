@@ -160,7 +160,7 @@ def linear_taylor_attn_func(q, k, v, causal: bool, qk_scale: float) -> torch.Ten
         qk_scale: scale factor for queries and keys
     """
     taylor_q = torch.cat([torch.ones_like(q), q, q * q], -1)
-    taylor_k = torch.cat([torch.ones_like(k), k, k * k], -1)
+    taylor_k = torch.cat([torch.ones_like(k), k, 0.5 * k * k], -1)
 
 
     taylor_attention = taylor_q @ (taylor_k.transpose(-2, -1) * qk_scale)
