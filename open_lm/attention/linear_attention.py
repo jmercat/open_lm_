@@ -24,7 +24,8 @@ class LinearAttn(nn.Module):
         self.in_proj = nn.Linear(args.dim, (args.n_heads + 2 * self.n_heads_kv) * self.head_dim, bias=False)
         self.out_proj = nn.Linear(args.n_heads * self.head_dim, args.dim, bias=False)
         gate_use_bias = True if args.gate_type in ["v2", "v3"] else False
-        self.out_gate = nn.Linear(args.n_heads * self.head_dim, args.dim, bias=gate_use_bias)
+        if args.gate_type is not "none":
+            self.out_gate = nn.Linear(args.n_heads * self.head_dim, args.dim, bias=gate_use_bias)
         self.gate_act = nn.SiLU()
         args2 = Params(
             dim=int(args.dim * projection_factor),
