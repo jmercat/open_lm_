@@ -5,7 +5,7 @@ import torch
 import torch.nn as nn
 from torch.nn import functional as F
 import xformers.ops as xops
-from open_lm.attention.linear_kernel import linear_attn_func, loop_linear_attn_func, linear_quadratic_attn_func, lightning_attn_func, linear_attn_decay_func, depth_slope_tensor
+from open_lm.attention.linear_kernel import linear_attn_func, loop_linear_attn_func, linear_quadratic_attn_func, lightning_attn_func, linear_attn_decay_func, depth_slope_tensor, linear_taylor_attn_func
 from open_lm.attention.triton_linear_kernel import triton_linear_attn_func
 from open_lm.attention import ATTN_ACTIVATIONS, ATTN_SEQ_SCALARS
 
@@ -25,6 +25,8 @@ def get_linear_attn_func(args, projection_factor=1.0, depth: int = None):
         return partial(lightning_attn_func, use_decay=False), do_forward_chunk_linear, partial(do_forward_recurrent, use_decay=False)
     elif args.attn_params.name == "decay_linear_attn":
         return linear_attn_decay_func, do_forward_chunk_linear_decay, partial(do_forward_recurrent, use_decay=True, depth=depth)
+    elif args.attn_params.name == "taylor_attn":
+        return linear_taylor_attn_func, None, None
     else:
         raise ValueError(f"Unknown linear attention function {args.attn_params.name}")
 

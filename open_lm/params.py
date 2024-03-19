@@ -63,6 +63,12 @@ def add_model_args(parser):
         help="Sets where to apply qk norm in case of linear attention it can be after q, k projection or after q, k kernel embedding."
     )
     parser.add_argument(
+        "--no-linear-embed",
+        action="store_true",
+        default=False,
+        help="If set, we will not use linear layers on q and k to project them."
+    )
+    parser.add_argument(
         "--positional-embedding-type",
         type=str,
         choices=["rotary", "head_rotary", "llama_rotary", "relative_bias", "identity"],
@@ -918,6 +924,7 @@ class Params:
     positional_embedding_type: str = "rotary"
     ffn_type: str = "swiglu"
     rotary_base_frequency: int = 10000
+    no_linear_embed: bool = False
 
 @dataclass
 class MambaParams:

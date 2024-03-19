@@ -39,10 +39,12 @@ class LinearAttn(nn.Module):
         # )
         self._totrain_gn = nn.GroupNorm(num_groups=args.n_heads, num_channels=args.n_heads * self.head_dim, affine=False)
         
-        self._totrain_embed = nn.Linear(
-            args.n_heads * self.head_dim,
-            args.n_heads * int(projection_factor * self.head_dim),
-        )
+        self.linear_embed = not args.no_linear_embed
+        if self.linear_embed:
+            self._totrain_embed = nn.Linear(
+                args.n_heads * self.head_dim,
+                args.n_heads * int(projection_factor * self.head_dim),
+            )
 
         if args.n_heads != args.n_heads_kv:
             self._totrain_embed_kv = nn.Linear(
@@ -104,12 +106,15 @@ class LinearAttn(nn.Module):
             queries = self._totrain_q_norm(queries)
             keys = self._totrain_k_norm(keys)
         
-        queries = F.relu(self._totrain_embed(queries.view(batchsize, seqlen, self.n_heads * self.head_dim))).view(batchsize, seqlen, self.n_heads, int(self.head_dim * self.projection_factor))
-        if self.n_heads != self.n_heads_kv:
-            keys = F.relu(self._totrain_embed_kv(keys.view(batchsize, seqlen, self.n_heads_kv * self.head_dim))).view(batchsize, seqlen, self.n_heads_kv, int(self.head_dim * self.projection_factor))
+        if self.linear_embed:
+            queries = F.relu(self._totrain_embed(queries.view(batchsize, seqlen, self.n_heads * self.head_dim))).view(batchsize, seqlen, self.n_heads, int(self.head_dim * self.projection_factor))
+            if self.n_heads != self.n_heads_kv:
+                keys = F.relu(self._totrain_embed_kv(keys.view(batchsize, seqlen, self.n_heads_kv * self.head_dim))).view(batchsize, seqlen, self.n_heads_kv, int(self.head_dim * self.projection_factor))
+            else:
+                keys = F.relu(self._totrain_embed(keys.view(batchsize, seqlen, self.n_heads_kv * self.head_dim))).view(batchsize, seqlen, self.n_heads_kv, int(self.head_dim * self.projection_factor))
         else:
-            keys = F.relu(self._totrain_embed(keys.view(batchsize, seqlen, self.n_heads_kv * self.head_dim))).view(batchsize, seqlen, self.n_heads_kv, int(self.head_dim * self.projection_factor))
-
+            queries = queries.view(batchsize, seqlen, self.n_heads, self.head_dim)
+            keys = keys.view(batchsize, seqlen, self.n_heads_kv, self.head_dim)
 
         keys = self.repeat_kv(keys, n_rep=self.n_heads // self.n_heads_kv)
         vals = self.repeat_kv(vals, n_rep=self.n_heads // self.n_heads_kv)
@@ -133,7 +138,7 @@ class LinearAttn(nn.Module):
         # )
 
         queries = queries.transpose(1, 2).contiguous()
-        keys = keys.transpose(1, 2).contiguous() * self.qk_scale
+        keys = keys.transpose(1, 2).contiguous()
         vals = vals.transpose(1, 2).contiguous()
         return queries, keys, vals
 
@@ -187,7 +192,7 @@ class LinearAttn(nn.Module):
         # self._set_mask(seqlen, x.device)
         queries, keys, vals = self._get_qkv(x)
 
-        output = self.linear_attn_fn(queries, keys, vals, causal, 1.0)
+        output = self.linear_attn_fn(queries, keys, vals, causal, self.qk_scale)
         # lin_attention = (queries @ keys.transpose(-2, -1))
         # lin_attention = lin_attention.masked_fill(self.mask[:, :, :seqlen, :seqlen] == 0, float(0.0))
         # output = lin_attention @ vals # (B, nh, T, T) x (B, nh, T, h[s) -> (B, nh, T, hs)
@@ -218,7 +223,7 @@ class LinearAttn(nn.Module):
         assert one == 1
         queries, keys, vals = self._get_qkv(x, offset)
 
-        output, s_n = self.do_forward_recurrent(queries, keys, vals, s)
+        output, s_n = self.do_forward_recurrent(queries, keys, vals, s, qk_scale=self.qk_scale)
 
         return self._output(output), s_n
 
@@ -250,7 +255,7 @@ class LinearAttn(nn.Module):
         # output, s_n = self.do_forward_chunk(queries, keys, vals, s, causal=causal, qk_scale=1.0)
         out = []
         for i in range(x.shape[1]):
-            output, s = self.do_forward_recurrent(queries[:, :, i:i+1], keys[:, :, i:i+1], vals[:, :, i:i+1], s)
+            output, s = self.do_forward_recurrent(queries[:, :, i:i+1], keys[:, :, i:i+1], vals[:, :, i:i+1], s, qk_scale=self.qk_scale)
             out.append(output)
 
         output = torch.cat(out, dim=2)
