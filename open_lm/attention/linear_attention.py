@@ -82,6 +82,7 @@ class LinearAttn(nn.Module):
             else nn.Identity()
         )
         self.qk_scale = 1.0 / math.sqrt(self.head_dim)
+        self.root_qk_scale = math.sqrt(self.head_dim)
 
     def repeat_kv(self, hidden_states, n_rep):
         if n_rep==1:
@@ -104,12 +105,11 @@ class LinearAttn(nn.Module):
             queries = self._totrain_q_norm(queries)
             keys = self._totrain_k_norm(keys)
         
-        queries = F.relu(self._totrain_embed(queries.view(batchsize, seqlen, self.n_heads * self.head_dim))).view(batchsize, seqlen, self.n_heads, int(self.head_dim * self.projection_factor))
+        queries = torch.exp(self._totrain_embed(queries.view(batchsize, seqlen, self.n_heads * self.head_dim))).view(batchsize, seqlen, self.n_heads, int(self.head_dim * self.projection_factor))
         if self.n_heads != self.n_heads_kv:
-            keys = F.relu(self._totrain_embed_kv(keys.view(batchsize, seqlen, self.n_heads_kv * self.head_dim))).view(batchsize, seqlen, self.n_heads_kv, int(self.head_dim * self.projection_factor))
+            keys = torch.exp(self._totrain_embed_kv(keys.view(batchsize, seqlen, self.n_heads_kv * self.head_dim))).view(batchsize, seqlen, self.n_heads_kv, int(self.head_dim * self.projection_factor))
         else:
-            keys = F.relu(self._totrain_embed(keys.view(batchsize, seqlen, self.n_heads_kv * self.head_dim))).view(batchsize, seqlen, self.n_heads_kv, int(self.head_dim * self.projection_factor))
-
+            keys = torch.exp(self._totrain_embed(keys.view(batchsize, seqlen, self.n_heads_kv * self.head_dim))).view(batchsize, seqlen, self.n_heads_kv, int(self.head_dim * self.projection_factor))
 
         keys = self.repeat_kv(keys, n_rep=self.n_heads // self.n_heads_kv)
         vals = self.repeat_kv(vals, n_rep=self.n_heads // self.n_heads_kv)
