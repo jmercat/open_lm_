@@ -204,7 +204,6 @@ def main_after_setup_move(args):
     entrypoint_name = Path(args.entry_point).name
 
     estimator_args = {
-        "source_dir": entrypoint_dir,
         "entry_point": args.entry_point,
         "base_job_name": base_job_name,
         "hyperparameters": hyperparameters,
@@ -224,7 +223,6 @@ def main_after_setup_move(args):
         "keep_alive_period_in_seconds": 30 * 60 if not args.spot_instance else None,  # 30 minutes
         "dependencies": [SSHEstimatorWrapper.dependency_dir()],
         "volume_size": 64,
-        "source_dir": ".",
     }
 
     if args.command == "python":

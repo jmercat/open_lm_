@@ -12,5 +12,7 @@ wandb
 .vscode
 .git
 tmp
+not_val_shard
+attention_logs
 training/eval_data
 
