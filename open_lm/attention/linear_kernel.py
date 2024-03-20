@@ -117,7 +117,7 @@ def linear_norm_attn_func(q, k, v, causal: bool, qk_scale: float) -> torch.Tenso
 
 
 @torch.jit.script
-def linear_quadratic_attn_func(q, k, v, causal: bool, qk_scale: float):
+def linear_quadratic_attn_func(q, k, v, causal: bool, qk_scale: float, decay: bool=False) -> torch.Tensor:
     """
     This is the quadratic attention function, which is a kernel quadratic approximation of the softmax function.
 
