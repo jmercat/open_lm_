@@ -204,7 +204,6 @@ def main_after_setup_move(args):
     entrypoint_name = Path(args.entry_point).name
 
     estimator_args = {
-        "source_dir": entrypoint_dir,
         "entry_point": args.entry_point,
         "base_job_name": base_job_name,
         "hyperparameters": hyperparameters,

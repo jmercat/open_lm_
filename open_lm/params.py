@@ -945,6 +945,7 @@ class MambaParams:
     fused_add_norm:bool = None
     pad_vocab_size_multiple:int = None
     tie_embeddings:bool = None
+    weight_tying:bool = None
 
 def create_params(args):
     cfg = None
@@ -976,6 +977,7 @@ def create_params(args):
             fused_add_norm=cfg["fused_add_norm"],
             pad_vocab_size_multiple=cfg["pad_vocab_size_multiple"],
             tie_embeddings=cfg.get("weight_tying", False),
+            weight_tying=cfg.get("weight_tying", False),
         )
     else:
         return Params(

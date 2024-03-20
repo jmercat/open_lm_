@@ -13,6 +13,7 @@ wandb
 .git
 tmp
 attention_logs
-not_val_llama_shard
+not_val_shard
+attention_logs
 training/eval_data
 
