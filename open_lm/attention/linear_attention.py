@@ -23,8 +23,10 @@ class LinearAttn(nn.Module):
         self.projection_factor = projection_factor
         self.in_proj = nn.Linear(args.dim, (args.n_heads + 2 * self.n_heads_kv) * self.head_dim, bias=False)
         self.out_proj = nn.Linear(args.n_heads * self.head_dim, args.dim, bias=False)
-        self.out_gate = nn.Linear(args.n_heads * self.head_dim, args.dim, bias=True)
-        self.gate_act = nn.SiLU()
+        self.use_gate = args.use_gate
+        if self.use_gate:
+            self.out_gate = nn.Linear(args.n_heads * self.head_dim, args.dim, bias=True)
+            self.gate_act = nn.SiLU()
         args2 = Params(
             dim=int(args.dim * projection_factor),
             head_dim=args.head_dim,
@@ -146,15 +148,15 @@ class LinearAttn(nn.Module):
         batchsize, seqlen = output.shape[:2]
         # normed = self._totrain_head_norm(output)
                 
-        normed = self._totrain_gn(
-            output.reshape(batchsize * seqlen, self.head_dim * self.n_heads)
-        )
-        normed = normed.view(batchsize, seqlen, self.head_dim * self.n_heads)
-        
         if gate_input is not None:
             gate = self.gate_act(self.out_gate(gate_input))
-            # output = output.reshape(batchsize, seqlen, self.head_dim * self.n_heads)
-            normed = normed * gate
+            output = output.reshape(batchsize, seqlen, self.head_dim * self.n_heads)
+            output = output * gate
+
+        normed = self._totrain_gn(
+            output.view(batchsize * seqlen, self.head_dim * self.n_heads)
+        )
+        normed = normed.view(batchsize, seqlen, self.head_dim * self.n_heads)
 
         # out proj
         # print(normed.dtype, self.out_proj.weight.dtype)
@@ -201,7 +203,10 @@ class LinearAttn(nn.Module):
         # lin_attention = (queries @ keys.transpose(-2, -1))
         # lin_attention = lin_attention.masked_fill(self.mask[:, :, :seqlen, :seqlen] == 0, float(0.0))
         # output = lin_attention @ vals # (B, nh, T, T) x (B, nh, T, h[s) -> (B, nh, T, hs)
-        return self._output(output, x)
+        if self.use_gate:
+            return self._output(output, x)
+        else:
+            return self._output(output)
 
     def forward_recurrent(
         self,
@@ -230,7 +235,11 @@ class LinearAttn(nn.Module):
 
         output, s_n = self.do_forward_recurrent(queries, keys, vals, s)
 
-        return self._output(output, x), s_n
+        if self.use_gate:
+            return self._output(output, x), s_n
+        else:
+            return self._output(output), s_n
+            
 
     def forward_chunk(
         self,
@@ -264,4 +273,7 @@ class LinearAttn(nn.Module):
             out.append(output)
 
         output = torch.cat(out, dim=2)
-        return self._output(output, x), s
+        if self.use_gate:
+            return self._output(output, x), s
+        else:
+            return self._output(output), s

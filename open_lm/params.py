@@ -63,6 +63,12 @@ def add_model_args(parser):
         help="Sets where to apply qk norm in case of linear attention it can be after q, k projection or after q, k kernel embedding."
     )
     parser.add_argument(
+        "--use-gate",
+        action="store_true",
+        default=False,
+        help="Use gating in the linear model. This might be overridden by the model config."
+    )
+    parser.add_argument(
         "--positional-embedding-type",
         type=str,
         choices=["rotary", "head_rotary", "llama_rotary", "relative_bias", "identity"],
@@ -924,6 +930,7 @@ class Params:
     positional_embedding_type: str = "rotary"
     ffn_type: str = "swiglu"
     rotary_base_frequency: int = 10000
+    use_gate: bool = False
 
 
 def create_params(args):
@@ -989,4 +996,5 @@ def create_params(args):
             moe_capacity_factor=cfg.get("moe_capacity_factor", args.moe_capacity_factor),
             moe_freq=cfg.get("moe_freq", args.moe_freq),
             moe_top_k=cfg.get("moe_top_k", args.moe_top_k),
+            use_gate=args.use_gate,
         )
