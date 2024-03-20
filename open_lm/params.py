@@ -69,6 +69,12 @@ def add_model_args(parser):
         help="If set, we will not use linear layers on q and k to project them."
     )
     parser.add_argument(
+        "--no-linear-groupnorm",
+        action="store_true",
+        default=False,
+        help="If set, we will not use groupnorm in linear attention."
+    )
+    parser.add_argument(
         "--positional-embedding-type",
         type=str,
         choices=["rotary", "head_rotary", "llama_rotary", "relative_bias", "identity"],
@@ -925,6 +931,7 @@ class Params:
     ffn_type: str = "swiglu"
     rotary_base_frequency: int = 10000
     no_linear_embed: bool = False
+    no_linear_groupnorm: bool = False
 
 @dataclass
 class MambaParams:
@@ -1003,4 +1010,6 @@ def create_params(args):
             moe_capacity_factor=cfg.get("moe_capacity_factor", args.moe_capacity_factor),
             moe_freq=cfg.get("moe_freq", args.moe_freq),
             moe_top_k=cfg.get("moe_top_k", args.moe_top_k),
+            no_linear_embed=args.no_linear_embed,
+            no_linear_groupnorm=args.no_linear_groupnorm,
         )

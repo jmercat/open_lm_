@@ -43,7 +43,7 @@ def depth_slope_tensor(n_attention_heads: int, depth: int, device: torch.device,
 
     return slopes
 
-def lightning_attn_func(q, k, v, causal: bool, qk_scale: float, depth: int = None, use_decay: bool = True) -> torch.Tensor:
+def lightning_attn_func(q, k, v, causal: bool, qk_scale: float, depth: int = None, use_decay: bool = True, normalize: bool = False) -> torch.Tensor:
     """
     This is the lightning attention function, which is a kernel linear approximation of the softmax function 
     Almost the same as linear_attn_func but using the triton kernel from lightning_attn and a decaying factor (from RetNet paper https://arxiv.org/pdf/2307.08621.pdf)
@@ -64,18 +64,29 @@ def lightning_attn_func(q, k, v, causal: bool, qk_scale: float, depth: int = Non
         s = depth_slope_tensor(h, depth, q.device, q.dtype)
     else:
         s = no_slope_tensor(h, q.device, q.dtype)
-    return lightning_attn_ops(q, k, v, s)
+
+    output = lightning_attn_ops(q, k, v, s)
+    if normalize:
+        norm = torch.clamp_min(torch.einsum("nhld, nhld->nhl", q, k.cumsum(2)), 1e-6)
+        return output / norm.unsqueeze(-1)
+    else:
+        return output
 
 
 # @torch.jit.script
-def linear_attn_decay_func(q, k, v, causal: bool, qk_scale: float, depth: int = None) -> torch.Tensor:
+def linear_attn_decay_func(q, k, v, causal: bool, qk_scale: float, depth: int = None, normalize: bool = False) -> torch.Tensor:
     h = q.shape[1]
     s = depth_slope_tensor(h, depth, q.device, q.dtype)
-    return linear_attn_decay_ops(q, k, v, s)
+    output = linear_attn_decay_ops(q, k, v, s)
+    if normalize:
+        norm = torch.clamp_min(torch.einsum("nhld, nhld->nhl", q, k.cumsum(2)), 1e-6)
+        return output / norm.unsqueeze(-1)
+    else:
+        return output
 
 
 @torch.jit.script
-def linear_attn_func(q, k, v, causal: bool, qk_scale: float) -> torch.Tensor:
+def linear_attn_func(q, k, v, causal: bool, qk_scale: float, normalize: bool=False) -> torch.Tensor:
     """
     This is the linear attention function, which is a kernel linear approximation of the softmax function.
 
@@ -91,12 +102,14 @@ def linear_attn_func(q, k, v, causal: bool, qk_scale: float) -> torch.Tensor:
     mask = torch.tril(torch.ones_like(lin_attention[:1, :1]), diagonal=0) == 0
     lin_attention = lin_attention.masked_fill(mask, float(0.0))
     output = lin_attention @ v  # (B, nh, T, T) x (B, nh, T, h[s) -> (B, nh, T, hs)
-    # norm = torch.clamp_min(torch.einsum("nhld, nhld->nhl", q, k.cumsum(2)), 1e-6)
-    # return output / norm.unsqueeze(-1)
-    return output
+    if normalize:
+        norm = torch.clamp_min(torch.einsum("nhld, nhld->nhl", q, k.cumsum(2)), 1e-6)
+        return output / norm.unsqueeze(-1)
+    else:
+        return output
 
 @torch.jit.script
-def linear_norm_attn_func(q, k, v, causal: bool, qk_scale: float) -> torch.Tensor:
+def linear_norm_attn_func(q, k, v, causal: bool, qk_scale: float, normalize: bool = False) -> torch.Tensor:
     """
     This is the linear attention function, which is a kernel linear approximation of the softmax function.
 
@@ -112,12 +125,15 @@ def linear_norm_attn_func(q, k, v, causal: bool, qk_scale: float) -> torch.Tenso
     mask = torch.tril(torch.ones_like(lin_attention[:1, :1]), diagonal=0) == 0
     lin_attention = lin_attention.masked_fill(mask, float(0.0))
     output = lin_attention @ v  # (B, nh, T, T) x (B, nh, T, h[s) -> (B, nh, T, hs)
-    norm = torch.clamp_min(torch.einsum("nhld, nhld->nhl", q, k.cumsum(2)), 1e-6)
-    return output / norm.unsqueeze(-1)
+    if normalize:
+        norm = torch.clamp_min(torch.einsum("nhld, nhld->nhl", q, k.cumsum(2)), 1e-6)
+        return output / norm.unsqueeze(-1)
+    else:
+        return output
 
 
 @torch.jit.script
-def linear_quadratic_attn_func(q, k, v, causal: bool, qk_scale: float) -> torch.Tensor:
+def linear_quadratic_attn_func(q, k, v, causal: bool, qk_scale: float, normalize: bool = False) -> torch.Tensor:
     """
     This is the quadratic attention function, which is a kernel quadratic approximation of the softmax function.
 
@@ -140,7 +156,11 @@ def linear_quadratic_attn_func(q, k, v, causal: bool, qk_scale: float) -> torch.
         lin_attention = lin_attention.masked_fill(mask, float(0.0))
 
     quad_lin_attention = lin_attention * lin_attention
-    # quad_lin_attention = (1.0 + 0.5 * lin_attention) * lin_attention
+    if normalize:
+        norm = torch.clamp_min(quad_lin_attention.cumsum(-1), 1e-6)
+        quad_lin_attention = quad_lin_attention / norm
+    # quad_lin_attention = (1.0 + 0
+    # .5 * lin_attention) * lin_attention
     output = quad_lin_attention @ v
     #norm = torch.clamp_min(torch.einsum("nhld, nhld->nhl", q, k.cumsum(2)), 1e-6)
     # return output / norm.unsqueeze(-1)
@@ -148,7 +168,7 @@ def linear_quadratic_attn_func(q, k, v, causal: bool, qk_scale: float) -> torch.
 
 
 @torch.jit.script
-def linear_taylor_attn_func(q, k, v, causal: bool, qk_scale: float) -> torch.Tensor:
+def linear_taylor_attn_func(q, k, v, causal: bool, qk_scale: float, normalize: bool = False) -> torch.Tensor:
     """
     This is the quadratic attention function, which is a kernel quadratic approximation of the softmax function.
 
@@ -177,10 +197,14 @@ def linear_taylor_attn_func(q, k, v, causal: bool, qk_scale: float) -> torch.Ten
         taylor_attention = taylor_attention.masked_fill(mask, float(0.0))
 
     output = taylor_attention @ v
-    norm = torch.clamp_min(torch.einsum("nhld, nhld->nhl", taylor_q, taylor_k.cumsum(2)), 1e-6)
-    return output / norm.unsqueeze(-1)
+    if normalize:
+        norm = torch.clamp_min(torch.einsum("nhld, nhld->nhl", taylor_q, taylor_k.cumsum(2)), 1e-6)
+        return output / norm.unsqueeze(-1)
+    else:
+        return output
+    
 
-def lightning_taylor_attn_func(q, k, v, causal: bool, qk_scale: float, depth: int = None, use_decay: bool = True) -> torch.Tensor:
+def lightning_taylor_attn_func(q, k, v, causal: bool, qk_scale: float, depth: int = None, use_decay: bool = True, normalize: bool = False) -> torch.Tensor:
     """
     This is the lightning attention function, which is a kernel linear approximation of the softmax function 
     Almost the same as linear_attn_func but using the triton kernel from lightning_attn and a decaying factor (from RetNet paper https://arxiv.org/pdf/2307.08621.pdf)
@@ -203,30 +227,10 @@ def lightning_taylor_attn_func(q, k, v, causal: bool, qk_scale: float, depth: in
     kk = (k * k).clone()
     # Add 0 so that the dim is multiplied by 4 and stays a power of 2
     taylor_q = torch.cat([torch.zeros_like(q), torch.ones_like(q), q, qq], -1)
-    taylor_k = torch.cat([torch.zeros_like(q), torch.ones_like(k), k, 0.5 * kk], -1)
-    norm = torch.clamp_min(torch.einsum("nlhd, nlhd->nlh", taylor_q, taylor_k.cumsum(2)), 1e-6).unsqueeze(-1)
-    return lightning_attn_ops(taylor_q, taylor_k / norm, v, s)
+    taylor_k = torch.cat([torch.zeros_like(q), torch.ones_like(k), k, 0.5 * kk], -1)*qk_scale
+    if normalize:
+        norm = torch.clamp_min(torch.einsum("nlhd, nlhd->nlh", taylor_q, taylor_k.cumsum(2)), 1e-6).unsqueeze(-1)
+        return lightning_attn_ops(taylor_q, taylor_k / norm, v, s)
+    else:
+        return lightning_attn_ops(taylor_q, taylor_k, v, s)
 
-
-# @torch.jit.script
-def loop_linear_attn_func(q, k, v, causal: bool, qk_scale: float, block_size: int = 512, mask=MASK) -> torch.Tensor:
-    assert causal, "Only causal attention is supported"
-    batch_size, num_heads, seqlen, head_dim = q.shape
-    assert seqlen == k.shape[2] and seqlen == v.shape[2]
-    assert block_size <= mask.shape[-1], "block_size must be lower that mask size, use linear_attn_func, or decrease block_size, or pass a bigger mask"
-
-    output = torch.zeros_like(q)
-    s = torch.zeros(batch_size, num_heads, head_dim, head_dim).to(q.device)
-    mask_chunk = mask[:, :, :block_size, :block_size].to(q.device)
-    for chunk in range(0, seqlen, block_size):
-        q_chunk = q[:, :, chunk : chunk + block_size, :]
-        k_chunk = k[:, :, chunk : chunk + block_size, :] * qk_scale
-        v_chunk = v[:, :, chunk : chunk + block_size, :]
-        s_n = s + k_chunk.transpose(-1, -2) @ v_chunk
-        lin_attention = q_chunk @ k_chunk.transpose(-2, -1)
-        lin_attention = lin_attention.masked_fill(mask_chunk, float(0.0))
-        output_chunk = lin_attention @ v_chunk
-        output[:, :, chunk : chunk + block_size, :] = output_chunk + (q_chunk @ s)
-        s = s_n
-
-    return output

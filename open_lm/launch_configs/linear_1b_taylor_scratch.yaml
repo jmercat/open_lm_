@@ -25,6 +25,7 @@ remote-sync: s3://tri-ml-datasets/openlm/tri/checkpoints/
 qk-norm: True
 ignore-parse-errors: True
 no-linear-embed: True
+no-linear-groupnorm: True
 
 
 # only-train-keywords: "totrain"
