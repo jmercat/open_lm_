@@ -180,6 +180,32 @@ def linear_taylor_attn_func(q, k, v, causal: bool, qk_scale: float) -> torch.Ten
     norm = torch.clamp_min(torch.einsum("nhld, nhld->nhl", taylor_q, taylor_k.cumsum(2)), 1e-6)
     return output / norm.unsqueeze(-1)
 
+def lightning_taylor_attn_func(q, k, v, causal: bool, qk_scale: float, depth: int = None, use_decay: bool = True) -> torch.Tensor:
+    """
+    This is the lightning attention function, which is a kernel linear approximation of the softmax function 
+    Almost the same as linear_attn_func but using the triton kernel from lightning_attn and a decaying factor (from RetNet paper https://arxiv.org/pdf/2307.08621.pdf)
+    as defined by the depth_slope_tensor function (using no_slope_tensor is equivalent to linear_attn_func).
+    Args:
+        q: queries, shape (batch_size, num_heads, seq_len, dim_qk)
+        k: keys, shape (batch_size, num_heads, seq_len, dim_qk)
+        v: values, shape (batch_size, num_heads, seq_len, dim_v)
+        causal: whether to apply a causal mask
+        qk_scale: scale factor for queries and keys
+        depth: (optional) depth of the model, used to compute the slope tensor
+    """
+    h = q.shape[1]
+    if use_decay:
+        s = depth_slope_tensor(h, depth, q.device, q.dtype)
+    else:
+        s = no_slope_tensor(h, q.device, q.dtype)
+
+    qq = (q * q).clone()
+    kk = (k * k).clone()
+    # Add 0 so that the dim is multiplied by 4 and stays a power of 2
+    taylor_q = torch.cat([torch.zeros_like(q), torch.ones_like(q), q, qq], -1)
+    taylor_k = torch.cat([torch.zeros_like(q), torch.ones_like(k), k, 0.5 * kk], -1)
+    norm = torch.clamp_min(torch.einsum("nlhd, nlhd->nlh", taylor_q, taylor_k.cumsum(2)), 1e-6).unsqueeze(-1)
+    return lightning_attn_ops(taylor_q, taylor_k / norm, v, s)
 
 
 # @torch.jit.script
