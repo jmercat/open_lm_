@@ -100,7 +100,7 @@ def get_state_dict(name):
     return sd
 
 
-def load_model(args, model):
+def load_model(args, model, remove_model_prefix=False):
     checkpoint = pt_load(args.resume, map_location="cpu")
     if "epoch" in checkpoint:
         if "shard_shuffle_seed" in checkpoint:
@@ -120,6 +120,8 @@ def load_model(args, model):
         global_step = checkpoint.get("step", None)
         if next(iter(sd.items()))[0].startswith("module"):
             sd = {k[len("module.") :]: v for k, v in sd.items()}
+        if remove_model_prefix and next(iter(sd.items()))[0].startswith("model"):
+            sd = {k[len("model.") :]: v for k, v in sd.items()}
         if args.fsdp:
             model.load_state_dict(sd, strict=not args.load_not_strict)
         elif args.distributed:
