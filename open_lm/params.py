@@ -919,10 +919,22 @@ class Params:
     ffn_type: str = "swiglu"
     rotary_base_frequency: int = 10000
 
+@dataclass
+class MambaParams:
+    d_model:int = None
+    n_layer:int = None
+    vocab_size:int = None
+    seq_len:int = None
+    ssm_cfg:dict = None
+    rms_norm:bool = None
+    residual_in_fp32:bool = None
+    fused_add_norm:bool = None
+    pad_vocab_size_multiple:int = None
+    tie_embeddings:bool = None
+    weight_tying:bool = None
 
 def create_params(args):
     cfg = None
-
     if args.model.endswith(".json"):
         _rescan_model_configs(model_config_paths=args.model)
         args.model = Path(args.model).stem
@@ -938,18 +950,21 @@ def create_params(args):
     # If a parameter is in the model config, regardless of the args, we use the config parameters
     # If a parameter is not in the model config, we use the args parameter
 
+
     if "mamba" in args.model:
-        return {
-            "d_model": cfg["d_model"],
-            "n_layer": cfg["n_layer"],
-            "vocab_size": cfg["vocab_size"],
-            "seq_len": cfg["seq_len"],
-            "ssm_cfg": {},
-            "rms_norm": cfg["rms_norm"],
-            "residual_in_fp32": cfg["residual_in_fp32"],
-            "fused_add_norm": cfg["fused_add_norm"],
-            "pad_vocab_size_multiple": cfg["pad_vocab_size_multiple"]
-        }
+        return MambaParams(
+            d_model=cfg["d_model"],
+            n_layer=cfg["n_layer"],
+            vocab_size=cfg["vocab_size"],
+            seq_len=cfg["seq_len"],
+            ssm_cfg={},
+            rms_norm=cfg["rms_norm"],
+            residual_in_fp32=cfg["residual_in_fp32"],
+            fused_add_norm=cfg["fused_add_norm"],
+            pad_vocab_size_multiple=cfg["pad_vocab_size_multiple"],
+            tie_embeddings=cfg.get("weight_tying", False),
+            weight_tying=cfg.get("weight_tying", False),
+        )
     else:
         return Params(
             dim=cfg["hidden_dim"],
