@@ -93,8 +93,8 @@ def evaluate(args):
         torch_random_seed=1234,
     )
 
-    if temp_config_file_path is not None:
-        os.remove(temp_config_file_path)
+    if temp_config_file_path is not None and os.path.exists(temp_config_file_path):
+        os.remove(temp_config_file_path, )
 
     return results
 
