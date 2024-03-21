@@ -51,6 +51,7 @@ def main_wrapper():
     parser.add_argument("--compute-perplexity", default=False, action="store_true", help="Compute perplexity eval")
     parser.add_argument("--eval", default="foundry", choices=["foundry", "harness"], help="Eval Framework")
     parser.add_argument("--tasks", type=str, default="hellaswag,arc_easy,arc_challenge,mmlu,winogrande,piqa")
+    parser.add_argument("--gen-kwargs", type=str, default="")
     parser.add_argument("--model", type=str, default="open_lm_1b")
     namespace, args = parser.parse_known_args()
     batch_size = namespace.batch_size
@@ -114,6 +115,7 @@ def main_wrapper():
             config["tasks"] = namespace.tasks
             config["batch_size"] = namespace.batch_size
             config["model"] = namespace.model
+            config["gen_kwargs"] = namespace.gen_kwargs
 
         elif namespace.eval == "foundry":
             config["eval-yaml"] = f"eval/{namespace.eval_size}.yaml"

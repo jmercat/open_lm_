@@ -55,7 +55,7 @@ def evaluate(args):
         remote_sync(args.config, temp_config_file_path, "s3")
         args.config = temp_config_file_path
 
-    model_args = f"pretrained={args.model},checkpoint={args.checkpoint},tokenizer={args.tokenizer},config_file={args.config}"
+    model_args = f"pretrained={args.model},checkpoint={args.checkpoint},tokenizer={args.tokenizer},config_file={args.config},gen_kwargs={args.gen_kwargs}"
     if args.model.startswith("mamba"):
         harness_model = "mamba_open_lm"
 
@@ -123,6 +123,7 @@ def main():
     parser.add_argument("--model", type=str, default="open_lm_1b")
     parser.add_argument("--batch_size", type=int, default=16)
     parser.add_argument("--device", type=str, default=None, help="Device to use (e.g. cuda, cuda:0, cpu).")
+    parser.add_argument("--gen_kwargs", type=str, default="")
     args = parser.parse_args()
 
     args.remote_sync = None
