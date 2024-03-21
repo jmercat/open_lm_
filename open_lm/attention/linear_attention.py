@@ -24,7 +24,7 @@ class LinearAttn(nn.Module):
         self.in_proj = nn.Linear(args.dim, (args.n_heads + 2 * self.n_heads_kv) * self.head_dim, bias=False)
         self.out_proj = nn.Linear(args.n_heads * self.head_dim, args.dim, bias=False)
         gate_use_bias = True if args.gate_type in ["v2", "v3"] else False
-        if args.gate_type is not "none":
+        if args.gate_type != "none":
             self.out_gate = nn.Linear(args.n_heads * self.head_dim, args.dim, bias=gate_use_bias)
             self.gate_act = nn.SiLU()
         args2 = Params(
@@ -209,10 +209,7 @@ class LinearAttn(nn.Module):
         # lin_attention = (queries @ keys.transpose(-2, -1))
         # lin_attention = lin_attention.masked_fill(self.mask[:, :, :seqlen, :seqlen] == 0, float(0.0))
         # output = lin_attention @ vals # (B, nh, T, T) x (B, nh, T, h[s) -> (B, nh, T, hs)
-        if self.use_gate:
-            return self._output(output, x)
-        else:
-            return self._output(output)
+        return self._output(output, x)
 
     def forward_recurrent(
         self,
@@ -241,10 +238,7 @@ class LinearAttn(nn.Module):
 
         output, s_n = self.do_forward_recurrent(queries, keys, vals, s)
 
-        if self.use_gate:
-            return self._output(output, x), s_n
-        else:
-            return self._output(output), s_n
+        return self._output(output, x), s_n
             
 
     def forward_chunk(
@@ -279,7 +273,5 @@ class LinearAttn(nn.Module):
             out.append(output)
 
         output = torch.cat(out, dim=2)
-        if self.use_gate:
-            return self._output(output, x), s
-        else:
-            return self._output(output), s
+        return self._output(output, x), s
+       

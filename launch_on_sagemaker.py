@@ -209,7 +209,9 @@ def main_after_setup_move(args):
     entrypoint_dir = str(Path(args.entry_point).parent)
     entrypoint_name = Path(args.entry_point).name
 
+
     estimator_args = {
+        "source_dir": entrypoint_dir,
         "entry_point": args.entry_point,
         "sagemaker_session": sagemaker_session,
         "base_job_name": base_job_name,
