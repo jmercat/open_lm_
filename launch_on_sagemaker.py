@@ -150,7 +150,8 @@ def main_after_setup_move(args):
     # Create session and make sure of account and region
     ##########
     # provide a pre-existing role ARN as an alternative to creating a new role
-    if args.role is None:
+    role = args.role
+    if role is None:
         role = os.environ.get("SAGEMAKER_ROLE_ARN", None)
 
     assert role is not None, "Please provide a role to launch the job on SageMaker."
@@ -209,7 +210,6 @@ def main_after_setup_move(args):
     entrypoint_name = Path(args.entry_point).name
 
     estimator_args = {
-        "source_dir": entrypoint_dir,
         "entry_point": args.entry_point,
         "sagemaker_session": sagemaker_session,
         "base_job_name": base_job_name,
@@ -244,4 +244,5 @@ def main_after_setup_move(args):
 
 
 if __name__ == "__main__":
+
     main()

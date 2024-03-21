@@ -49,6 +49,9 @@ def main_wrapper():
     parser.add_argument("--output-dir", default="s3://tri-ml-datasets/openlm/eval/", help="Output file")
     parser.add_argument("--epoch", default=-1, help="Epoch to evaluate")
     parser.add_argument("--compute-perplexity", default=False, action="store_true", help="Compute perplexity eval")
+    parser.add_argument("--eval", default="foundry", choices=["foundry", "harness"], help="Eval Framework")
+    parser.add_argument("--tasks", type=str, default="hellaswag,arc_easy,arc_challenge,mmlu,winogrande,piqa")
+    parser.add_argument("--model", type=str, default="open_lm_1b")
     namespace, args = parser.parse_known_args()
     batch_size = namespace.batch_size
 
@@ -62,6 +65,14 @@ def main_wrapper():
     os.system(
         f"mkdir -p sagemaker_tmp/",
     )
+
+    os.system(
+        f"mkdir -p eval/sagemaker_scripts/model_configs/"
+    )
+    os.system(
+        f"mkdir -p eval/sagemaker_scripts/configs/"
+    )
+
     os.system(
         f"aws s3 cp {namespace.model_s3_path}params.txt sagemaker_tmp/ --profile {namespace.profile}",
     )
@@ -94,11 +105,20 @@ def main_wrapper():
         if namespace.output_dir[-1] != "/":
             namespace.output_dir += "/"
         config = {
-            "eval-yaml": f"eval/{namespace.eval_size}.yaml",
             "tokenizer": namespace.tokenizer,
             "config": f"eval/sagemaker_scripts/model_configs/{params_name}",
             "output-file": f"{namespace.output_dir}{model_name}_{namespace.eval_size}.json",
         }
+
+        if namespace.eval == "harness":
+            config["tasks"] = namespace.tasks
+            config["batch_size"] = namespace.batch_size
+            config["model"] = namespace.model
+
+        elif namespace.eval == "foundry":
+            config["eval-yaml"] = f"eval/{namespace.eval_size}.yaml"
+        else:
+            raise ValueError(f"Eval framework {namespace.eval} not recognized")
 
         if namespace.epoch == -1:
             config["checkpoint"] = get_last_checkpoint(namespace.model_s3_path, namespace.profile)

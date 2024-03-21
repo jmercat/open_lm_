@@ -41,4 +41,4 @@ RUN pip install mamba-ssm
 RUN rm -f /opt/ml/code/requirements.txt
 
 # Defines a script entrypoint 
-ENV SAGEMAKER_PROGRAM open_lm/main.py
+# ENV SAGEMAKER_PROGRAM open_lm/main.py
