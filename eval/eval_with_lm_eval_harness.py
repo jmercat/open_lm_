@@ -55,7 +55,7 @@ def evaluate(args):
         remote_sync(args.config, temp_config_file_path, "s3")
         args.config = temp_config_file_path
 
-    model_args = f"pretrained={args.model},checkpoint={args.checkpoint},tokenizer={args.tokenizer},config_file={args.config},gen_kwargs={args.gen_kwargs}"
+    model_args = f"pretrained={args.model},checkpoint={args.checkpoint},tokenizer={args.tokenizer},config_file={args.config}"
     if args.model.startswith("mamba"):
         harness_model = "mamba_open_lm"
 
@@ -80,17 +80,23 @@ def evaluate(args):
         raise ValueError(
             f"Tasks not found: {missing}. Try `lm-eval --tasks list` for list of available tasks, or '--verbosity DEBUG' to troubleshoot task registration issues."
         )
+    
+    evaluate_args = {
+        "model": harness_model,
+        "model_args": model_args,
+        "tasks": task_names,
+        "batch_size": args.batch_size,
+        "device": args.device,
+        "task_manager": task_manager,
+        "random_seed": 0,
+        "numpy_random_seed": 1234,
+        "torch_random_seed": 1234,
+    }
+    if args.gen_kwargs:
+        evaluate_args["gen_kwargs"] = args.gen_kwargs
 
     results = evaluator.simple_evaluate(
-        model=harness_model,
-        model_args=model_args,
-        tasks=task_names,
-        batch_size=args.batch_size,
-        device=args.device,
-        task_manager=task_manager,
-        random_seed=0,
-        numpy_random_seed=1234,
-        torch_random_seed=1234,
+        **evaluate_args,
     )
 
     if temp_config_file_path is not None:
@@ -123,7 +129,7 @@ def main():
     parser.add_argument("--model", type=str, default="open_lm_1b")
     parser.add_argument("--batch_size", type=int, default=16)
     parser.add_argument("--device", type=str, default=None, help="Device to use (e.g. cuda, cuda:0, cpu).")
-    parser.add_argument("--gen_kwargs", type=str, default="")
+    parser.add_argument("--gen_kwargs", type=str, default=None)
     args = parser.parse_args()
 
     args.remote_sync = None

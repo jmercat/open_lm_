@@ -21,6 +21,8 @@ ENV SAGEMAKER_SUBMIT_DIRECTORY /opt/ml/code
 # this environment variable is used by SageMaker to output debug information
 ENV NCCL_DEBUG INFO
 
+RUN mkdir -p /tmp/hf-datasets-cache
+ENV HF_DATASETS_CACHE="/tmp/hf-datasets-cache"
 # /opt/ml and all subdirectories are utilized by SageMaker, use the /code subdirectory to store your user code.
 COPY . /opt/ml/code/
 RUN rm -f /opt/ml/code/setup.py

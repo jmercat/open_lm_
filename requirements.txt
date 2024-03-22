@@ -28,4 +28,4 @@ ipython
 tensorboard
 lightning_attn
 triton==2.1.0
-git+https://github.com/TRI-ML/lm-evaluation-harness
+git+https://github.com/TRI-ML/lm-evaluation-harness@no_kv_cache

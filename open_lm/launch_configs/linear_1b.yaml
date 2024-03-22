@@ -12,7 +12,7 @@ grad-checkpointing: False
 grad-clip-norm: 1
 log-every-n-steps: 20
 model: "linear_1b"
-name: "linear_1b_finetune_10b_decay_gated_v2"
+name: "linear_1b_finetune_10b_rope500000"
 precision: "amp_bfloat16"
 report-to: "wandb"
 seed: 124
@@ -24,6 +24,7 @@ logs: /opt/ml/checkpoints/
 remote-sync: s3://tri-ml-datasets/openlm/tri/checkpoints/
 qk-norm: True
 ignore-parse-errors: True
+rotary-base-frequency: 500000
 # only-train-keywords: "totrain"
 
 global-batch-size: 1024

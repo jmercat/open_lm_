@@ -7,6 +7,7 @@ FROM ${BASE_DOCKER}
 COPY . /opt/ml/code/
 
 # RUN pip install -e /opt/ml/code/
+ENV HF_DATASETS_CACHE="/tmp/hf-datasets-cache"
 
 # Prevent sagemaker from installing requirements again.
 RUN rm -f /opt/ml/code/setup.py

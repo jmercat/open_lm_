@@ -728,10 +728,11 @@ def sample_chunk(chunk, args):
     if args.retrieval_task:
         batch_size = inputs.shape[0]
         # up to max_subseq_len tokens are selected for retrieval
-        max_subseq_len = 32
+        max_subseq_len = 64
+        min_subseq_len = 8
         assert args.seq_len // 2 > max_subseq_len
         # set the retrieval lengths
-        retrieval_len = torch.randint(4, max_subseq_len, (batch_size,))
+        retrieval_len = torch.randint(min_subseq_len, max_subseq_len, (batch_size,))
         # set the retrieval start positions in the first half of the sequence
         retrieval_start = torch.randint(0, args.seq_len // 2 - max_subseq_len, (batch_size,))
         retrieval_end = retrieval_start + retrieval_len
@@ -740,7 +741,7 @@ def sample_chunk(chunk, args):
         # target_retrieval_start = target_retrieval_end - retrieval_len
         for i in range(batch_size):
             # Replace the selected part of the input and target with the retrieval sequence
-            inputs[i, -retrieval_len[i]+1:] = inputs[i, retrieval_start[i] + 1 : retrieval_end[i]]
+            inputs[i, -retrieval_len[i] + 1:] = inputs[i, retrieval_start[i] + 1 : retrieval_end[i]]
             targets[i, -retrieval_len[i]:] = inputs[i, retrieval_start[i] : retrieval_end[i]]
 
     return inputs, targets
