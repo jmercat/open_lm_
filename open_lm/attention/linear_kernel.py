@@ -180,12 +180,22 @@ def linear_taylor_attn_func(q, k, v, causal: bool, qk_scale: float, normalize: b
         qk_scale: scale factor for queries and keys
     """
 
-    qq = (q * q).clone()
-    kk = (k * k).clone()
-    taylor_q = torch.cat([torch.ones_like(q), q, qq], -1)
-    taylor_k = torch.cat([torch.ones_like(k), k, 0.5 * kk], -1)
+    # Calculate qq and kk using the provided code
+    qq = 2 * (q.unsqueeze(-1) * q.unsqueeze(-2)).clone()
+    # divide by 2 the diagonal terms
+    qq[:, :, :, torch.arange(qq.shape[-1]), torch.arange(qq.shape[-1])] *= 0.5
+    # Select the lower triangular part
+    mask = torch.tril(torch.ones_like(qq[:1, :1]), diagonal=0) == 1
+    qq = torch.masked_select(qq, mask).reshape(qq.shape[0], qq.shape[1], qq.shape[2], -1)
 
-    taylor_attention = taylor_q @ (taylor_k.transpose(-2, -1) * qk_scale)
+    kk = (k.unsqueeze(-1) * k.unsqueeze(-2)).clone()
+    # Select the lower triangular part
+    mask = torch.tril(torch.ones_like(kk[:1, :1]), diagonal=0) == 1
+    kk = torch.masked_select(kk, mask).reshape(kk.shape[0], kk.shape[1], kk.shape[2], -1)
+    taylor_q = torch.cat([torch.ones_like(q[..., :1]), q, qq], -1)
+    taylor_k = torch.cat([torch.ones_like(k[..., :1]), k * qk_scale, 0.5 * kk * qk_scale * qk_scale], -1)
+
+    taylor_attention = taylor_q @ (taylor_k.transpose(-2, -1))
 
     # Compute the KV matrix, namely the dot product of keys and values so
     # that we never explicitly compute the attention matrix and thus
@@ -223,11 +233,25 @@ def lightning_taylor_attn_func(q, k, v, causal: bool, qk_scale: float, depth: in
     else:
         s = no_slope_tensor(h, q.device, q.dtype)
 
-    qq = (q * q).clone()
-    kk = (k * k).clone()
+    # Calculate qq and kk using the provided code
+    qq = 2 * (q.unsqueeze(-1) * q.unsqueeze(-2)).clone()
+    # divide by 2 the diagonal terms
+    qq[:, :, :, torch.arange(qq.shape[-1]), torch.arange(qq.shape[-1])] *= 0.5
+    # Select the lower triangular part
+    mask = torch.tril(torch.ones_like(qq[:1, :1]), diagonal=0) == 1
+    qq = torch.masked_select(qq, mask).reshape(qq.shape[0], qq.shape[1], qq.shape[2], -1)
+
+    kk = (k.unsqueeze(-1) * k.unsqueeze(-2)).clone()
+    # Select the lower triangular part
+    mask = torch.tril(torch.ones_like(kk[:1, :1]), diagonal=0) == 1
+    kk = torch.masked_select(kk, mask).reshape(kk.shape[0], kk.shape[1], kk.shape[2], -1)
+
     # Add 0 so that the dim is multiplied by 4 and stays a power of 2
-    taylor_q = torch.cat([torch.zeros_like(q), torch.ones_like(q), q, qq], -1)
-    taylor_k = torch.cat([torch.zeros_like(q), torch.ones_like(k), k, 0.5 * kk], -1)*qk_scale
+    dim_q = 1 + q.shape[-1] + qq.shape[-1]
+    next_power_of_2 = 2**math.ceil(math.log2(dim_q))
+    diff = int(next_power_of_2 - dim_q)
+    taylor_q = torch.cat([torch.zeros((*q.shape[:-1], diff), device=q.device, dtype=q.dtype), torch.ones_like(q[..., :1]), q, qq], -1).contiguous()
+    taylor_k = torch.cat([torch.zeros((*k.shape[:-1], diff), device=k.device, dtype=k.dtype), torch.ones_like(k[..., :1]), k * qk_scale, 0.5 * kk * qk_scale * qk_scale], -1).contiguous()
     if normalize:
         norm = torch.clamp_min(torch.einsum("nlhd, nlhd->nlh", taylor_q, taylor_k.cumsum(2)), 1e-6).unsqueeze(-1)
         return lightning_attn_ops(taylor_q, taylor_k / norm, v, s)

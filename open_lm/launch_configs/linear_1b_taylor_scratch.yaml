@@ -12,7 +12,7 @@ grad-checkpointing: False
 grad-clip-norm: 1
 log-every-n-steps: 20
 model: "linear_1b_taylor_lightning"
-name: "linear_1b_20b_scratch_taylor_lightning_norm"
+name: "linear_1b_20b_scratch_taylor_lightning_norm_fixed"
 precision: "amp_bfloat16"
 report-to: "wandb"
 seed: 124
@@ -30,7 +30,7 @@ no-linear-groupnorm: True
 
 # only-train-keywords: "totrain"
 
-global-batch-size: 1024
+global-batch-size: 512
 fsdp-amp: True
 fsdp-pure-bf16: False
 lr: 3.e-4
