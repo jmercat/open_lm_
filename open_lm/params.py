@@ -50,6 +50,18 @@ def add_model_args(parser):
         help="Type of feedforward layer to use. This might be overridden by the model config.",
     )
     parser.add_argument(
+        "--qk-head-dim",
+        type=int,
+        default=None,
+        help="Size of qk head dimension. This might be overridden by the model config.",
+    )
+    parser.add_argument(
+        "--v-head-dim",
+        type=int,
+        default=None,
+        help="Size of v head dimension. This might be overridden by the model config.",
+    )
+    parser.add_argument(
         "--qk-norm",
         action="store_true",
         default=False,
@@ -905,7 +917,8 @@ class AttnParams:
 @dataclass
 class Params:
     dim: int = 512
-    head_dim: int = 64
+    qk_head_dim: int = 64
+    v_head_dim: int = 64
     intermediate_dim_mlp: int = 512
     n_layers: int = 8
     n_heads: int = 8
@@ -980,9 +993,19 @@ def create_params(args):
             weight_tying=cfg.get("weight_tying", False),
         )
     else:
+        if cfg.get("qk_head_dim", args.qk_head_dim) is None:
+            qk_head_dim = cfg["hidden_dim"] // cfg["n_heads"]
+        else:
+            qk_head_dim = cfg.get("qk_head_dim", args.qk_head_dim)
+
+        if cfg.get("v_head_dim", args.v_head_dim) is None:
+            v_head_dim = cfg["hidden_dim"] // cfg["n_heads"]
+        else:
+            v_head_dim = cfg.get("v_head_dim", args.v_head_dim)
         return Params(
             dim=cfg["hidden_dim"],
-            head_dim=cfg.get("head_dim", cfg["hidden_dim"] // cfg["n_heads"]),
+            qk_head_dim=qk_head_dim,
+            v_head_dim=v_head_dim,
             intermediate_dim_mlp=cfg.get("intermediate_dim_mlp", 256 * ((int(2 * 4 * cfg["hidden_dim"] / 3) + 256 - 1) // 256)),
             n_layers=cfg["n_layers"],
             n_heads=cfg["n_heads"],

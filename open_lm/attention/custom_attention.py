@@ -13,10 +13,11 @@ class CustomAttn(nn.Module):
     def __init__(self, layer_id, args: Params):
         super().__init__()
         self.n_heads = args.n_heads
-        self.head_dim = args.head_dim
+        self.qk_head_dim = args.qk_head_dim
+        self.v_head_dim = args.v_head_dim
         self.n_heads_kv = args.n_heads_kv
-        self.in_proj = nn.Linear(args.dim, (args.n_heads + 2 * self.n_heads_kv) * self.head_dim, bias=False)
-        self.out_proj = nn.Linear(args.n_heads * self.head_dim, args.dim, bias=False)
+        self.in_proj = nn.Linear(args.dim, (args.n_heads * self.qk_head_dim + self.n_heads_kv * self.qk_head_dim + self.n_heads_kv * self.v_head_dim), bias=False)
+        self.out_proj = nn.Linear(args.n_heads * self.v_head_dim, args.dim, bias=False)
         self.pos_embed = get_pos_embed(args)
         self.attn_fn = get_attn_func(
             args.attn_params.name,
@@ -30,7 +31,7 @@ class CustomAttn(nn.Module):
         NormClass = get_norm_class(args.norm_name)
         self.q_norm = (
             NormClass(
-                args.n_heads * self.head_dim,
+                args.n_heads * self.qk_head_dim,
                 eps=args.norm_eps,
             )
             if self.apply_qk_norm
@@ -38,7 +39,7 @@ class CustomAttn(nn.Module):
         )
         self.k_norm = (
             NormClass(
-                args.n_heads * self.head_dim,
+                args.n_heads * self.qk_head_dim,
                 eps=args.norm_eps,
             )
             if self.apply_qk_norm
@@ -67,14 +68,14 @@ class CustomAttn(nn.Module):
 
     def forward(self, x: torch.Tensor, is_causal=True, past_key_value=None, use_cache=False):
         batchsize, q_len, _ = x.shape
-        queries, keys, vals = self.in_proj(x).split([self.n_heads * self.head_dim, self.n_heads_kv * self.head_dim, self.n_heads_kv * self.head_dim], dim=-1)
+        queries, keys, vals = self.in_proj(x).split([self.n_heads * self.qk_head_dim, self.n_heads_kv * self.qk_head_dim, self.n_heads_kv * self.v_head_dim], dim=-1)
 
         queries = self.q_norm(queries)
         keys = self.k_norm(keys)
 
-        queries = queries.view(batchsize, q_len, self.n_heads, self.head_dim)
-        keys = keys.view(batchsize, q_len, self.n_heads_kv, self.head_dim)
-        vals = vals.view(batchsize, q_len, self.n_heads_kv, self.head_dim)
+        queries = queries.view(batchsize, q_len, self.n_heads, self.qk_head_dim)
+        keys = keys.view(batchsize, q_len, self.n_heads_kv, self.qk_head_dim)
+        vals = vals.view(batchsize, q_len, self.n_heads_kv, self.v_head_dim)
 
         past_length = 0 if past_key_value is None else past_key_value[0].shape[1]
         queries, keys, vals = self.pos_embed(queries, keys, vals, offset=past_length)

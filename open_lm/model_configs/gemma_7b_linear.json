@@ -1,6 +1,7 @@
 {
     "hidden_dim": 3072,
-    "head_dim": 256,
+    "qk_head_dim": 256,
+    "v_head_dim": 256,
     "intermediate_dim_mlp": 24576,
     "n_layers": 28,
     "n_heads": 16,

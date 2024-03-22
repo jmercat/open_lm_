@@ -26,6 +26,7 @@ qk-norm: True
 ignore-parse-errors: True
 no-linear-embed: True
 no-linear-groupnorm: True
+head-dim: 32
 
 
 # only-train-keywords: "totrain"

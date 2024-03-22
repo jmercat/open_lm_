@@ -36,7 +36,6 @@ class Block(nn.Module):
         self.n_heads = args.n_heads
         self.dim = args.dim
 
-        self.head_dim = args.dim // args.n_heads
         self.attn_name = args.attn_params.name
         if self.attn_name in ["xformers_attn", "torch_attn", "custom_attn"]:
             self.attention = CustomAttn(layer_id, args)
