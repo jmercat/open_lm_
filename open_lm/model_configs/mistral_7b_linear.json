@@ -9,6 +9,8 @@
     "post_embed_norm": false,
     "weight_tying": false,
     "qk_norm": false,
+    "qk_head_dim": 128,
+    "v_head_dim": 128,
     "model_norm": "rms_norm",
     "positional_embedding_type": "rotary",
     "ffn_type": "swiglu",

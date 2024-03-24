@@ -1,4 +1,4 @@
-accum-freq: 8
+accum-freq: 2
 beta1: 0.9
 beta2: 0.95
 data-key: "json.gz"
@@ -26,12 +26,11 @@ qk-norm: True
 ignore-parse-errors: True
 no-linear-embed: True
 no-linear-groupnorm: True
-head-dim: 32
 
 
 # only-train-keywords: "totrain"
 
-global-batch-size: 512
+global-batch-size: 1024
 fsdp-amp: True
 fsdp-pure-bf16: False
 lr: 3.e-4

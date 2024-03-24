@@ -917,8 +917,8 @@ class AttnParams:
 @dataclass
 class Params:
     dim: int = 512
-    qk_head_dim: int = 64
-    v_head_dim: int = 64
+    qk_head_dim: int = 128
+    v_head_dim: int = 128
     intermediate_dim_mlp: int = 512
     n_layers: int = 8
     n_heads: int = 8

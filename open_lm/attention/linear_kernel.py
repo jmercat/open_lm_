@@ -258,3 +258,48 @@ def lightning_taylor_attn_func(q, k, v, causal: bool, qk_scale: float, depth: in
     else:
         return lightning_attn_ops(taylor_q, taylor_k, v, s)
 
+
+def lightning_quadratic_attn_func(q, k, v, causal: bool, qk_scale: float, depth: int = None, use_decay: bool = True, normalize: bool = False) -> torch.Tensor:
+    """
+    This is the lightning attention function, which is a kernel linear approximation of the softmax function 
+    Almost the same as linear_attn_func but using the triton kernel from lightning_attn and a decaying factor (from RetNet paper https://arxiv.org/pdf/2307.08621.pdf)
+    as defined by the depth_slope_tensor function (using no_slope_tensor is equivalent to linear_attn_func).
+    Args:
+        q: queries, shape (batch_size, num_heads, seq_len, dim_qk)
+        k: keys, shape (batch_size, num_heads, seq_len, dim_qk)
+        v: values, shape (batch_size, num_heads, seq_len, dim_v)
+        causal: whether to apply a causal mask
+        qk_scale: scale factor for queries and keys
+        depth: (optional) depth of the model, used to compute the slope tensor
+    """
+    h = q.shape[1]
+    if use_decay:
+        s = depth_slope_tensor(h, depth, q.device, q.dtype)
+    else:
+        s = no_slope_tensor(h, q.device, q.dtype)
+
+    # Calculate qq and kk using the provided code
+    qq = 2 * (q.unsqueeze(-1) * q.unsqueeze(-2)).clone()
+    # divide by 2 the diagonal terms
+    qq[:, :, :, torch.arange(qq.shape[-1]), torch.arange(qq.shape[-1])] *= 0.5
+    # Select the lower triangular part
+    mask = torch.tril(torch.ones_like(qq[:1, :1]), diagonal=0) == 1
+    qq = torch.masked_select(qq, mask).reshape(qq.shape[0], qq.shape[1], qq.shape[2], -1)
+
+    kk = (k.unsqueeze(-1) * k.unsqueeze(-2)).clone()
+    # Select the lower triangular part
+    mask = torch.tril(torch.ones_like(kk[:1, :1]), diagonal=0) == 1
+    kk = torch.masked_select(kk, mask).reshape(kk.shape[0], kk.shape[1], kk.shape[2], -1)
+
+    # Add 0 so that the dim is multiplied by 4 and stays a power of 2
+    dim_q = qq.shape[-1]
+    next_power_of_2 = 2**math.ceil(math.log2(dim_q))
+    diff = int(next_power_of_2 - dim_q)
+    taylor_q = torch.cat([torch.zeros((*q.shape[:-1], diff), device=q.device, dtype=q.dtype), qq], -1).contiguous()
+    taylor_k = torch.cat([torch.zeros((*k.shape[:-1], diff), device=k.device, dtype=k.dtype), 0.5 * kk * qk_scale * qk_scale], -1).contiguous()
+    if normalize:
+        norm = torch.clamp_min(torch.einsum("nlhd, nlhd->nlh", taylor_q, taylor_k.cumsum(2)), 1e-6).unsqueeze(-1)
+        return lightning_attn_ops(taylor_q, taylor_k / norm, v, s)
+    else:
+        return lightning_attn_ops(taylor_q, taylor_k, v, s)
+

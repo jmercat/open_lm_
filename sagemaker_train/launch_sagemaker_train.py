@@ -50,7 +50,7 @@ def get_image(user, instance_type, build_type=None, profile="default", region="u
         commands = [
             # Log in to Sagemaker account to get image.
             f"{login_cmd} 763104351884.dkr.ecr.{region}.amazonaws.com",
-            f"DOCKER_BUILDKIT=1 docker build --progress=plain -f {dockerfile_base} --build-arg AWS_REGION={region} -t {algorithm_name} .",
+            f"docker build --progress=plain -f {dockerfile_base} --build-arg AWS_REGION={region} -t {algorithm_name} .",
             f"docker tag {algorithm_name} {fullname}",
             f"{login_cmd} {fullname}",
             (

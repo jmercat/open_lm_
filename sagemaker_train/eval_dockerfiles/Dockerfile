@@ -20,8 +20,7 @@ ENV PATH="/opt/ml/code:${PATH}"
 ENV SAGEMAKER_SUBMIT_DIRECTORY /opt/ml/code
 
 # /opt/ml and all subdirectories are utilized by SageMaker, use the /code subdirectory to store your user code.
-COPY . /opt/ml/code/
-RUN rm -f /opt/ml/code/setup.py
+COPY requirements.txt /opt/ml/code/requirements.txt
 
 RUN pip install -r /opt/ml/code/requirements.txt
 RUN pip uninstall flash-attn -y
@@ -34,9 +33,10 @@ RUN cd lightning-attention && pip install -e .
 
 RUN pip install mamba-ssm
 
-# # Prevent sagemaker from installing requirements again.
-# RUN rm /opt/ml/code/setup.py
+# /opt/ml and all subdirectories are utilized by SageMaker, use the /code subdirectory to store your user code.
+COPY . /opt/ml/code/
 RUN rm -f /opt/ml/code/requirements.txt
+RUN rm -f /opt/ml/code/setup.py
 
 # Defines a script entrypoint 
-# ENV SAGEMAKER_PROGRAM eval/eval_openlm_new.py
+ENV SAGEMAKER_PROGRAM eval/eval_with_lm_eval_harness.py

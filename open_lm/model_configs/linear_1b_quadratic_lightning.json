@@ -1,0 +1,16 @@
+{
+    "hidden_dim": 2048,
+    "n_layers": 24,
+    "n_heads": 16,
+    "seq_len": 2048,
+    "vocab_size": 50432,
+    "post_embed_norm": false,
+    "weight_tying": false,
+    "qk_norm": false,
+    "qk_head_dim": 14,
+    "v_head_dim": 128,
+    "model_norm": "gain_only_lp_layer_norm",
+    "positional_embedding_type": "rotary",
+    "attn_name": "lightning_quadratic_attn",
+    "attn_block_size": null
+}

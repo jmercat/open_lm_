@@ -135,6 +135,9 @@ def load_model(args, model, remove_model_prefix=False):
         pretrained_seed = None
         if "state_dict" in checkpoint:
             sd = checkpoint["state_dict"]
+            for k in list(sd.keys()):
+                if k.endswith("inv_freq"):
+                    del sd[k]
             global_step = checkpoint.get("step", None)
             if next(iter(sd.items()))[0].startswith("module"):
                 sd = {k[len("module.") :]: v for k, v in sd.items()}
@@ -582,6 +585,9 @@ def main(args):
             state_dict_i = get_state_dict(args.average[i])
             for k in state_dict:
                 state_dict[k] = state_dict[k] + state_dict_i[k] * args.average_coefficients[i]
+        for k in list(state_dict.keys()):
+            if k.endswith("inv_freq"):
+                del state_dict[k]
         model.load_state_dict(state_dict, strict=not args.load_not_strict)
 
     # Put the shard shuffle seed back into args (this is done for compatibility with older, non shuffling versions)

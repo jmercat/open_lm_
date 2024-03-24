@@ -3,6 +3,7 @@ import argparse
 import os
 import subprocess
 import yaml
+from open_lm.params import _MODEL_CONFIGS
 
 
 def get_last_checkpoint(s3_path, profile=None):
@@ -51,7 +52,7 @@ def main_wrapper():
     parser.add_argument("--compute-perplexity", default=False, action="store_true", help="Compute perplexity eval")
     parser.add_argument("--eval", default="foundry", choices=["foundry", "harness"], help="Eval Framework")
     parser.add_argument("--tasks", type=str, default="hellaswag,arc_easy,arc_challenge,mmlu,winogrande,piqa")
-    parser.add_argument("--model", type=str, default="open_lm_1b")
+    parser.add_argument("--model", type=str, default=None)
     namespace, args = parser.parse_known_args()
     batch_size = namespace.batch_size
 
@@ -97,6 +98,13 @@ def main_wrapper():
             "load_not_strict": True,
         }
     )
+    if namespace.model is None:
+        namespace.model = params["model"]
+
+    model_params = _MODEL_CONFIGS[namespace.model]
+
+    for k, v in model_params.items():
+        params[k] = model_params[k]
 
     with open(f"./eval/sagemaker_scripts/model_configs/{params_name}", "w") as f:
         yaml.dump(params, f)

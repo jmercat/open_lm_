@@ -18,13 +18,20 @@ class LinearAttn(nn.Module):
         self.n_heads = args.n_heads
         self.n_heads_kv = args.n_heads_kv
         self.qk_head_dim = args.qk_head_dim
+        self.linear_embed = not args.no_linear_embed
+        self.qk_in_head_dim = args.qk_head_dim
         self.v_head_dim = args.v_head_dim
+        if self.linear_embed:
+            self.qk_in_head_dim = args.dim // args.n_heads
+            self.in_proj = nn.Linear(args.dim, (args.n_heads * self.qk_in_head_dim + self.n_heads_kv * self.qk_in_head_dim + self.n_heads_kv * self.v_head_dim), bias=False)
+        else:
+            self._totrain_in_proj = nn.Linear(args.dim, (args.n_heads * self.qk_in_head_dim + self.n_heads_kv * self.qk_in_head_dim + self.n_heads_kv * self.v_head_dim), bias=False)
+
         self.projection_factor = projection_factor
-        self.in_proj = nn.Linear(args.dim, (args.n_heads * self.qk_head_dim + self.n_heads_kv * self.qk_head_dim + self.n_heads_kv * self.v_head_dim), bias=False)
         self.out_proj = nn.Linear(args.n_heads * self.v_head_dim, args.dim, bias=False)
         args2 = Params(
-            dim=int(args.dim * projection_factor),
-            qk_head_dim=args.qk_head_dim,
+            dim=int(self.qk_head_dim * self.n_heads * projection_factor),
+            qk_head_dim=int(projection_factor * self.qk_head_dim),
             v_head_dim=args.v_head_dim,
             n_heads=args.n_heads,
             seq_len=args.seq_len,
@@ -39,16 +46,15 @@ class LinearAttn(nn.Module):
         if self.use_groupnorm:
             self._totrain_gn = nn.GroupNorm(num_groups=args.n_heads, num_channels=args.n_heads * self.v_head_dim, affine=False)
         
-        self.linear_embed = not args.no_linear_embed
         if self.linear_embed:
             self._totrain_embed = nn.Linear(
-                args.n_heads * self.qk_head_dim,
+                args.n_heads * self.qk_in_head_dim,
                 args.n_heads * int(projection_factor * self.qk_head_dim),
             )
 
         if args.n_heads != args.n_heads_kv:
             self._totrain_embed_kv = nn.Linear(
-                args.n_heads_kv * self.qk_head_dim,
+                args.n_heads_kv * self.qk_in_head_dim,
                 args.n_heads_kv * int(projection_factor * self.qk_head_dim),
             )
 
@@ -56,7 +62,10 @@ class LinearAttn(nn.Module):
 
         # initialize weights by trunc_normal(1/sqrt(fan_in))
         std = 1.0 / math.sqrt(args.dim)
-        torch.nn.init.trunc_normal_(self.in_proj.weight, std=std, a=-3 * std, b=3 * std)
+        if self.linear_embed:
+            torch.nn.init.trunc_normal_(self.in_proj.weight, std=std, a=-3 * std, b=3 * std)
+        else:
+            torch.nn.init.trunc_normal_(self._totrain_in_proj.weight, std=std, a=-3 * std, b=3 * std)
         # initialize weights of the residual to a small value (0.1 * std)
         # torch.nn.init.trunc_normal_(self._totrain_q_embed.weight, std=0.1 * std, a=-0.3 * std, b=0.3 * std)
         # torch.nn.init.trunc_normal_(self._totrain_k_embed.weight, std=0.1 * std, a=-0.3 * std, b=0.3 * std)
@@ -64,12 +73,18 @@ class LinearAttn(nn.Module):
         # scale init by depth as in https://arxiv.org/abs/1908.11365 -- worked slightly better.
         std = std / math.sqrt(2 * (layer_id + 1))
         torch.nn.init.trunc_normal_(self.out_proj.weight, std=std, a=-3 * std, b=3 * std)
+        
+        if self.qk_norm_type == "after":
+            norm_dim = self.n_heads * self.qk_head_dim
+        else:
+            norm_dim = self.n_heads * self.qk_in_head_dim
+        
 
         # initialize norm layers for queries and keys if needed
         NormClass = get_norm_class(args.norm_name)
         self._totrain_q_norm = (
             NormClass(
-                self.n_heads * self.qk_head_dim,
+                norm_dim,
                 eps=args.norm_eps,
             )
             if self.apply_qk_norm
@@ -77,7 +92,7 @@ class LinearAttn(nn.Module):
         )
         self._totrain_k_norm = (
             NormClass(
-                self.n_heads * self.qk_head_dim,
+                norm_dim,
                 eps=args.norm_eps,
             )
             if self.apply_qk_norm
@@ -99,19 +114,21 @@ class LinearAttn(nn.Module):
 
     def _get_qkv(self, x: torch.Tensor, offset: int = 0):
         batchsize, seqlen, _ = x.shape
-        queries, keys, vals = self.in_proj(x).split([self.n_heads * self.qk_head_dim, self.n_heads_kv * self.qk_head_dim, self.n_heads_kv * self.v_head_dim], dim=-1)
-
+        if self.linear_embed:
+            queries, keys, vals = self.in_proj(x).split([self.n_heads * self.qk_in_head_dim, self.n_heads_kv * self.qk_in_head_dim, self.n_heads_kv * self.v_head_dim], dim=-1)
+        else:
+            queries, keys, vals = self._totrain_in_proj(x).split([self.n_heads * self.qk_in_head_dim, self.n_heads_kv * self.qk_in_head_dim, self.n_heads_kv * self.v_head_dim], dim=-1)
         vals = vals.view(batchsize, seqlen, self.n_heads_kv, self.v_head_dim)
         if self.qk_norm_type == "before":
             queries = self._totrain_q_norm(queries)
             keys = self._totrain_k_norm(keys)
 
         if self.linear_embed:
-            queries = F.relu(self._totrain_embed(queries.view(batchsize, seqlen, self.n_heads * self.qk_head_dim))).view(batchsize, seqlen, self.n_heads, int(self.qk_head_dim * self.projection_factor))
+            queries = F.relu(self._totrain_embed(queries.view(batchsize, seqlen, self.n_heads * self.qk_in_head_dim))).view(batchsize, seqlen, self.n_heads, int(self.qk_head_dim * self.projection_factor))
             if self.n_heads != self.n_heads_kv:
-                keys = F.relu(self._totrain_embed_kv(keys.view(batchsize, seqlen, self.n_heads_kv * self.qk_head_dim))).view(batchsize, seqlen, self.n_heads_kv, int(self.qk_head_dim * self.projection_factor))
+                keys = F.relu(self._totrain_embed_kv(keys.view(batchsize, seqlen, self.n_heads_kv * self.qk_in_head_dim))).view(batchsize, seqlen, self.n_heads_kv, int(self.qk_head_dim * self.projection_factor))
             else:
-                keys = F.relu(self._totrain_embed(keys.view(batchsize, seqlen, self.n_heads_kv * self.qk_head_dim))).view(batchsize, seqlen, self.n_heads_kv, int(self.qk_head_dim * self.projection_factor))
+                keys = F.relu(self._totrain_embed(keys.view(batchsize, seqlen, self.n_heads_kv * self.qk_in_head_dim))).view(batchsize, seqlen, self.n_heads_kv, int(self.qk_head_dim * self.projection_factor))
         else:
             queries = queries.view(batchsize, seqlen, self.n_heads, self.qk_head_dim)
             keys = keys.view(batchsize, seqlen, self.n_heads_kv, self.qk_head_dim)
