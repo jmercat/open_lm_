@@ -14,7 +14,7 @@ from open_lm.attention.triton_linear_kernel import triton_linear_attn_func
 from open_lm.attention import ATTN_ACTIVATIONS, ATTN_SEQ_SCALARS
 
 
-def get_linear_attn_func(args, projection_factor=1.0, depth: int = None, normalize: bool = False):
+def get_linear_attn_func(args, projection_factor=1.0, depth: int = None, start: float = None, normalize: bool = False):
     if args.attn_params.name == "linear_attn":
         if normalize:
             # Recurrent not implemented for normalized attention
@@ -27,26 +27,26 @@ def get_linear_attn_func(args, projection_factor=1.0, depth: int = None, normali
         return linear_quadratic_attn_func, do_forward_chunk_linear_quadratic, do_forward_recurrent_quadratic
     elif args.attn_params.name == "lightning_attn":
         if normalize:
-            return partial(lightning_attn_func, depth=depth, normalize=normalize), None, None
-        return partial(lightning_attn_func, depth=depth, use_decay=True), do_forward_chunk_linear_decay, partial(do_forward_recurrent, use_decay=True, depth=None)
+            return partial(lightning_attn_func, depth=depth, start=start, normalize=normalize), None, None
+        return partial(lightning_attn_func, depth=depth, start=start, use_decay=True), do_forward_chunk_linear_decay, partial(do_forward_recurrent, use_decay=True, depth=depth, start=start),
     elif args.attn_params.name == "lightning_attn_no_decay":
         if normalize:
-            return partial(lightning_attn_func, depth=depth, normalize=normalize), None, None
+            return partial(lightning_attn_func, depth=depth, start=start, normalize=normalize), None, None
         return partial(lightning_attn_func, use_decay=False), do_forward_chunk_linear, partial(do_forward_recurrent, use_decay=False)
     elif args.attn_params.name == "decay_linear_attn":
         if normalize:
             return partial(linear_attn_decay_func, normalize=normalize), None, None
-        return linear_attn_decay_func, do_forward_chunk_linear_decay, partial(do_forward_recurrent, use_decay=True, depth=depth)
+        return linear_attn_decay_func, do_forward_chunk_linear_decay, partial(do_forward_recurrent, use_decay=True, depth=depth, start=start)
     elif args.attn_params.name == "taylor_attn":
         return partial(linear_taylor_attn_func, normalize=normalize), None, None
     elif args.attn_params.name == "lightning_taylor_attn_no_decay":
-        return partial(lightning_taylor_attn_func, depth=depth, use_decay=False, normalize=normalize), None, None
+        return partial(lightning_taylor_attn_func, depth=depth, start=start, use_decay=False, normalize=normalize), None, None
     elif args.attn_params.name == "lightning_taylor_attn":
-        return partial(lightning_taylor_attn_func, depth=depth, use_decay=True, normalize=normalize), None, None
+        return partial(lightning_taylor_attn_func, depth=depth, start=start, use_decay=True, normalize=normalize), None, None
     elif args.attn_params.name == "lightning_quadratic_attn_no_decay":
-        return partial(lightning_quadratic_attn_func, depth=depth, use_decay=False, normalize=normalize), None, None
+        return partial(lightning_quadratic_attn_func, depth=depth, start=start, use_decay=False, normalize=normalize), None, None
     elif args.attn_params.name == "lightning_quadratic_attn":
-        return partial(lightning_quadratic_attn_func, depth=depth, use_decay=True, normalize=normalize), None, None
+        return partial(lightning_quadratic_attn_func, depth=depth, start=start, use_decay=True, normalize=normalize), None, None
     else:
         raise ValueError(f"Unknown linear attention function {args.attn_params.name}")
 
@@ -184,7 +184,7 @@ def get_attn_func(
 # @torch.jit.script
 def do_forward_recurrent(queries, keys, vals, s, use_decay=False, depth=None) -> Tuple[torch.Tensor, torch.Tensor]:
     if use_decay:
-        slope = depth_slope_tensor(queries.shape[1], depth, queries.device, queries.dtype)
+        slope = depth_slope_tensor(queries.shape[1], depth, None, queries.device, queries.dtype)
         gamma = torch.exp(- slope).reshape(1, queries.shape[1], 1, 1)
     else:
         gamma = 1.0
@@ -196,7 +196,7 @@ def do_forward_recurrent(queries, keys, vals, s, use_decay=False, depth=None) ->
 #TODO: this has not been tested!!!
 def do_forward_chunk_linear_decay(queries, keys, vals, s, causal: bool=True, qk_scale: float=1, depth: int = None) -> Tuple[torch.Tensor, torch.Tensor]:
     h = queries.shape[1]
-    slope = depth_slope_tensor(h, depth, queries.device, queries.dtype)
+    slope = depth_slope_tensor(h, depth, None, queries.device, queries.dtype)
     chunk_len_cummul = torch.arange(queries.shape[-2], device=slope.device).view(1, 1, -1, 1)
     gamma_cummul = torch.exp( - slope.reshape(1, h, 1, 1) * chunk_len_cummul)
     gamma_final = torch.exp( - slope.reshape(1, h, 1, 1) * queries.shape[-2])

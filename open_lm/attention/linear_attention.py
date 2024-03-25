@@ -38,14 +38,18 @@ class LinearAttn(nn.Module):
             positional_embedding_type=args.positional_embedding_type,
         )
         self.pos_embed = get_pos_embed(args2)
-        self.linear_attn_fn, self.do_forward_chunk, self.do_forward_recurrent = get_linear_attn_func(args, projection_factor, normalize=args.no_linear_groupnorm)
+        # If depth is None set to None to use default value, if <= 0 set to scaled layer_id
+        depth = args.decay_depth if args.decay_depth >= 0 else max(layer_id // 4, 4)
+        if args.decay_depth is None:
+            depth = None
+        self.linear_attn_fn, self.do_forward_chunk, self.do_forward_recurrent = get_linear_attn_func(args, projection_factor, depth=depth, start=args.decay_start, normalize=args.no_linear_groupnorm)
         self.apply_qk_norm = args.apply_qk_norm
         self.qk_norm_type = args.qk_norm_type
 
         self.use_groupnorm = not args.no_linear_groupnorm
         if self.use_groupnorm:
             self._totrain_gn = nn.GroupNorm(num_groups=args.n_heads, num_channels=args.n_heads * self.v_head_dim, affine=False)
-        
+
         if self.linear_embed:
             self._totrain_embed = nn.Linear(
                 args.n_heads * self.qk_in_head_dim,

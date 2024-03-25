@@ -53,6 +53,7 @@ def main_wrapper():
     parser.add_argument("--eval", default="foundry", choices=["foundry", "harness"], help="Eval Framework")
     parser.add_argument("--tasks", type=str, default="hellaswag,arc_easy,arc_challenge,mmlu,winogrande,piqa")
     parser.add_argument("--model", type=str, default=None)
+    parser.add_argument("--gen-len", type=int, default=2048)
     namespace, args = parser.parse_known_args()
     batch_size = namespace.batch_size
 
@@ -86,8 +87,8 @@ def main_wrapper():
         {
             "batch_size": batch_size,
             "val_batch_size": batch_size,
-            "global_batch_size": batch_size*params.get("accum_freq", 1),
-            "global_val_batch_size": batch_size*params.get("accum_freq", 1),
+            "global_batch_size": batch_size,
+            "global_val_batch_size": batch_size,
             "fsdp_amp": False,
             "precision": "float32",
             "val_data": "/opt/ml/code/training/eval_data/open_lm_val/shard_00000000.tar",
@@ -122,6 +123,7 @@ def main_wrapper():
             config["tasks"] = namespace.tasks
             config["batch_size"] = namespace.batch_size
             config["model"] = namespace.model
+            config["gen_len"] = namespace.gen_len
 
         elif namespace.eval == "foundry":
             config["eval-yaml"] = f"eval/{namespace.eval_size}.yaml"

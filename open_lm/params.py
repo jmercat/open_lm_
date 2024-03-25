@@ -87,6 +87,18 @@ def add_model_args(parser):
         help="If set, we will not use groupnorm in linear attention."
     )
     parser.add_argument(
+        "--decay-depth",
+        type=int,
+        default=6,
+        help="Depth of the decay function. This might be overridden by the model config.",
+    )
+    parser.add_argument(
+        "--decay-start",
+        type=float,
+        default=None,
+        help="Start value for the decay function. This might be overridden by the model config.",
+    )
+    parser.add_argument(
         "--positional-embedding-type",
         type=str,
         choices=["rotary", "head_rotary", "llama_rotary", "relative_bias", "identity"],
@@ -98,7 +110,7 @@ def add_model_args(parser):
         type=int,
         default=10000,
         help="Base frequency for rotary positional embeddings. This might be overridden by the model config.",
-    )   
+    )
     parser.add_argument(
         "--moe-freq",
         type=int,
@@ -232,8 +244,9 @@ def maybe_load_config(parser, args):
 
     return updated_args
 
+
 def check_args(args):
-    
+
     if not isinstance(args.dataset_manifest, list):
         args.dataset_manifest = [args.dataset_manifest]
 
@@ -294,6 +307,7 @@ def check_args(args):
 
     if args.experimental_meta_device:
         print("WARNING: Meta device initialization requested, but this is not currently fully tested.")
+
 
 def add_training_args(parser):
     parser.add_argument(
@@ -790,9 +804,10 @@ def add_training_args(parser):
         help="If set, allow model to do multiple data passes over our dataset, in order to reach the desired number of tokens.",
     )
 
+
 def parse_args(args):
     parser = argparse.ArgumentParser()
-    
+
     add_training_args(parser)
     add_model_args(parser)
 
@@ -804,12 +819,12 @@ def parse_args(args):
         args = parser.parse_args(args)
 
     check_args(args)
-    
+
     # print(f"Dataset manifest: {args.dataset_manifest=}")
     if not isinstance(args.dataset_manifest, list):
         args.dataset_manifest = [args.dataset_manifest]
-        
-    if args.only_train_keywords is not None and  not isinstance(args.only_train_keywords, list):
+
+    if args.only_train_keywords is not None and not isinstance(args.only_train_keywords, list):
         args.only_train_keywords = (args.only_train_keywords,)
 
     # basic error checks
@@ -829,7 +844,7 @@ def parse_args(args):
             and args.attn_seq_scalar_alpha is not None
         ), "must provide attn-activation, attn-seq-scalar, attn-seq-scalar-alpha to use non-linear-attn"
     elif args.attn_name == "loop_linear_attn":
-        assert(
+        assert (
             args.attn_block_size is not None
         ), "must provide attn-block-size to use loop-linear-attn"
     else:
@@ -917,8 +932,8 @@ class AttnParams:
 @dataclass
 class Params:
     dim: int = 512
-    qk_head_dim: int = 128
-    v_head_dim: int = 128
+    qk_head_dim: int = None
+    v_head_dim: int = None
     intermediate_dim_mlp: int = 512
     n_layers: int = 8
     n_heads: int = 8
@@ -945,20 +960,24 @@ class Params:
     rotary_base_frequency: int = 10000
     no_linear_embed: bool = False
     no_linear_groupnorm: bool = False
+    decay_depth: int = 6
+    decay_start: float = None
+
 
 @dataclass
 class MambaParams:
-    d_model:int = None
-    n_layer:int = None
-    vocab_size:int = None
-    seq_len:int = None
-    ssm_cfg:dict = None
-    rms_norm:bool = None
-    residual_in_fp32:bool = None
-    fused_add_norm:bool = None
-    pad_vocab_size_multiple:int = None
-    tie_embeddings:bool = None
-    weight_tying:bool = None
+    d_model: int = None
+    n_layer: int = None
+    vocab_size: int = None
+    seq_len: int = None
+    ssm_cfg: dict = None
+    rms_norm: bool = None
+    residual_in_fp32: bool = None
+    fused_add_norm: bool = None
+    pad_vocab_size_multiple: int = None
+    tie_embeddings: bool = None
+    weight_tying: bool = None
+
 
 def create_params(args):
     cfg = None
@@ -976,7 +995,6 @@ def create_params(args):
     # These args are managed separately by the argparser
     # If a parameter is in the model config, regardless of the args, we use the config parameters
     # If a parameter is not in the model config, we use the args parameter
-
 
     if "mamba" in args.model:
         return MambaParams(
@@ -1037,4 +1055,6 @@ def create_params(args):
             moe_top_k=cfg.get("moe_top_k", args.moe_top_k),
             no_linear_embed=args.no_linear_embed,
             no_linear_groupnorm=args.no_linear_groupnorm,
+            decay_depth=cfg.get("decay_depth", args.decay_depth),
+            decay_start=cfg.get("decay_start", args.decay_start),
         )

@@ -14,36 +14,42 @@ def no_slope_tensor(n_attention_heads: int, device: torch.device, dtype: torch.d
     return slopes
 
 
-def depth_slope_tensor(n_attention_heads: int, depth: int, device: torch.device, dtype: torch.dtype):
-    if depth is None:
-        depth = 6
-    def get_slopes(n):
-        def get_slopes_power_of_2(n):
-            start = 2 ** (-(2 ** -(math.log2(n) - depth//2)))
-            ratio = start
-            return [start * ratio**i for i in range(n)]
+def no_slope_tensor(n_attention_heads: int, device: torch.device, dtype: torch.dtype):
+    # h, 1, 1
+    slopes = torch.zeros(n_attention_heads, 1, 1, device=device, dtype=dtype)
 
-        if math.log2(n).is_integer():
-            return get_slopes_power_of_2(
-                n
-            )  # In the paper, we only train models that have 2^a heads for some a. This function has
-        else:  # some good properties that only occur when the input is a power of 2. To maintain that even
-            closest_power_of_2 = 2 ** math.floor(
-                math.log2(n)
-            )  # when the number of heads is not a power of 2, we use this workaround.
-            return (
-                get_slopes_power_of_2(closest_power_of_2)
-                + get_slopes(2 * closest_power_of_2)[0::2][: n - closest_power_of_2]
-            )
+    return slopes
+
+def get_slopes_power_of_2(n, depth, start):
+    ratio = 2 ** (-(2 ** -(math.log2(n) - depth//2)))
+    if start is None:
+        start = ratio
+    return [start * ratio**i for i in range(n)]
+
+def get_slopes(n, depth, start):
+    if math.log2(n).is_integer():
+        return get_slopes_power_of_2(
+            n, depth, start
+        )  # In the paper, we only train models that have 2^a heads for some a. This function has
+    else:  # some good properties that only occur when the input is a power of 2. To maintain that even
+        closest_power_of_2 = 2 ** math.floor(
+            math.log2(n)
+        )  # when the number of heads is not a power of 2, we use this workaround.
+        return (
+            get_slopes_power_of_2(closest_power_of_2, depth, start)
+            + get_slopes(2 * closest_power_of_2)[0::2][: n - closest_power_of_2]
+        )
+
+def depth_slope_tensor(n_attention_heads: int, depth: int, start: float, device: torch.device, dtype: torch.dtype):
 
     # h, 1, 1
-    slopes = torch.tensor(get_slopes(n_attention_heads), dtype=dtype, device=device).reshape(
+    slopes = torch.tensor(get_slopes(n_attention_heads, depth, start), dtype=dtype, device=device).reshape(
         n_attention_heads, 1,
     )
 
     return slopes
 
-def lightning_attn_func(q, k, v, causal: bool, qk_scale: float, depth: int = None, use_decay: bool = True, normalize: bool = False) -> torch.Tensor:
+def lightning_attn_func(q, k, v, causal: bool, qk_scale: float, depth: int = None, start: float = None, use_decay: bool = True, normalize: bool = False) -> torch.Tensor:
     """
     This is the lightning attention function, which is a kernel linear approximation of the softmax function 
     Almost the same as linear_attn_func but using the triton kernel from lightning_attn and a decaying factor (from RetNet paper https://arxiv.org/pdf/2307.08621.pdf)
@@ -61,7 +67,7 @@ def lightning_attn_func(q, k, v, causal: bool, qk_scale: float, depth: int = Non
     # v = torch.randn((b, h, n, e), dtype=dtype, device=device).requires_grad_()
     h = q.shape[1]
     if use_decay:
-        s = depth_slope_tensor(h, depth, q.device, q.dtype)
+        s = depth_slope_tensor(h, depth, start, q.device, q.dtype)
     else:
         s = no_slope_tensor(h, q.device, q.dtype)
 
@@ -74,9 +80,9 @@ def lightning_attn_func(q, k, v, causal: bool, qk_scale: float, depth: int = Non
 
 
 # @torch.jit.script
-def linear_attn_decay_func(q, k, v, causal: bool, qk_scale: float, depth: int = None, normalize: bool = False) -> torch.Tensor:
+def linear_attn_decay_func(q, k, v, causal: bool, qk_scale: float, depth: int = None, start: float = None, normalize: bool = False) -> torch.Tensor:
     h = q.shape[1]
-    s = depth_slope_tensor(h, depth, q.device, q.dtype)
+    s = depth_slope_tensor(h, depth, start, q.device, q.dtype)
     output = linear_attn_decay_ops(q, k, v, s)
     if normalize:
         norm = torch.clamp_min(torch.einsum("nhld, nhld->nhl", q, k.cumsum(2)), 1e-6)
@@ -214,7 +220,7 @@ def linear_taylor_attn_func(q, k, v, causal: bool, qk_scale: float, normalize: b
         return output
     
 
-def lightning_taylor_attn_func(q, k, v, causal: bool, qk_scale: float, depth: int = None, use_decay: bool = True, normalize: bool = False) -> torch.Tensor:
+def lightning_taylor_attn_func(q, k, v, causal: bool, qk_scale: float, depth: int = None, start: float = None, use_decay: bool = True, normalize: bool = False) -> torch.Tensor:
     """
     This is the lightning attention function, which is a kernel linear approximation of the softmax function 
     Almost the same as linear_attn_func but using the triton kernel from lightning_attn and a decaying factor (from RetNet paper https://arxiv.org/pdf/2307.08621.pdf)
@@ -229,7 +235,7 @@ def lightning_taylor_attn_func(q, k, v, causal: bool, qk_scale: float, depth: in
     """
     h = q.shape[1]
     if use_decay:
-        s = depth_slope_tensor(h, depth, q.device, q.dtype)
+        s = depth_slope_tensor(h, depth, start, q.device, q.dtype)
     else:
         s = no_slope_tensor(h, q.device, q.dtype)
 
@@ -259,7 +265,7 @@ def lightning_taylor_attn_func(q, k, v, causal: bool, qk_scale: float, depth: in
         return lightning_attn_ops(taylor_q, taylor_k, v, s)
 
 
-def lightning_quadratic_attn_func(q, k, v, causal: bool, qk_scale: float, depth: int = None, use_decay: bool = True, normalize: bool = False) -> torch.Tensor:
+def lightning_quadratic_attn_func(q, k, v, causal: bool, qk_scale: float, depth: int = None, start: float = None, use_decay: bool = True, normalize: bool = False) -> torch.Tensor:
     """
     This is the lightning attention function, which is a kernel linear approximation of the softmax function 
     Almost the same as linear_attn_func but using the triton kernel from lightning_attn and a decaying factor (from RetNet paper https://arxiv.org/pdf/2307.08621.pdf)
@@ -274,7 +280,7 @@ def lightning_quadratic_attn_func(q, k, v, causal: bool, qk_scale: float, depth:
     """
     h = q.shape[1]
     if use_decay:
-        s = depth_slope_tensor(h, depth, q.device, q.dtype)
+        s = depth_slope_tensor(h, depth, start, q.device, q.dtype)
     else:
         s = no_slope_tensor(h, q.device, q.dtype)
 
