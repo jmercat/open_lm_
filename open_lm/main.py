@@ -117,6 +117,9 @@ def load_model(args, model, remove_model_prefix=False):
         # resuming a train checkpoint w/ epoch and optimizer state
         start_epoch = checkpoint["epoch"]
         sd = checkpoint["state_dict"]
+        for k in list(sd.keys()):
+            if k.endswith("inv_freq"):
+                del sd[k]
         global_step = checkpoint.get("step", None)
         if next(iter(sd.items()))[0].startswith("module"):
             sd = {k[len("module.") :]: v for k, v in sd.items()}

@@ -200,7 +200,7 @@ def do_forward_chunk_linear_decay(queries, keys, vals, s, causal: bool=True, qk_
     chunk_len_cummul = torch.arange(queries.shape[-2], device=slope.device).view(1, 1, -1, 1)
     gamma_cummul = torch.exp( - slope.reshape(1, h, 1, 1) * chunk_len_cummul)
     gamma_final = torch.exp( - slope.reshape(1, h, 1, 1) * queries.shape[-2])
-    s_n = gamma_final*s + keys.transpose(-1, -2) @ (gamma_cummul * vals)
+    s_n = gamma_final * s + qk_scale * keys.transpose(-1, -2) @ (gamma_cummul * vals)
     output = lightning_attn_func(queries, keys, vals, causal, qk_scale, depth, use_decay=True)
     # output = linear_attn_decay_func(queries, keys, vals, causal, qk_scale, depth)
     output = output + (gamma_cummul * queries) @ s
@@ -218,7 +218,7 @@ def do_forward_recurrent_quadratic(queries, keys, vals, s) -> Tuple[torch.Tensor
 
 @torch.jit.script
 def do_forward_chunk_linear(queries, keys, vals, s, causal: bool, qk_scale: float) -> Tuple[torch.Tensor, torch.Tensor]:
-    s_n = s + keys.transpose(-1, -2) @ vals
+    s_n = s + qk_scale * keys.transpose(-1, -2) @ vals
     output = linear_attn_func(queries, keys, vals, causal, qk_scale)
     output = output + (queries @ s)
     return output, s_n
@@ -228,7 +228,7 @@ def do_forward_chunk_linear(queries, keys, vals, s, causal: bool, qk_scale: floa
 # @torch.jit.script
 #TODO: this has not been tested!!!
 def do_forward_chunk_linear_quadratic(queries, keys, vals, s, causal: bool, qk_scale: float) -> Tuple[torch.Tensor, torch.Tensor]:
-    kkv = torch.einsum("nhsd,nhse,nshm->nhdem", keys, keys, vals)
+    kkv = torch.einsum("nhsd,nhse,nshm->nhdem", keys * qk_scale, keys * qk_scale, vals)
     s_n = s + kkv
     output = linear_quadratic_attn_func(queries, keys, vals, causal, qk_scale)
     output = output + torch.einsum("nshd, nshe, nhdem->nshm", queries, queries, s)
@@ -237,7 +237,7 @@ def do_forward_chunk_linear_quadratic(queries, keys, vals, s, causal: bool, qk_s
 
 @torch.jit.script
 def do_forward_chunk_loop(queries, keys, vals, s, causal: bool, qk_scale: float) -> Tuple[torch.Tensor, torch.Tensor]:
-    s_n = s + keys.transpose(-1, -2) @ vals
+    s_n = s + qk_scale * keys.transpose(-1, -2) @ vals
     output = linear_attn_func(queries, keys, vals, causal, qk_scale)
     output = output + (queries @ s)
     return output, s_n
@@ -245,7 +245,7 @@ def do_forward_chunk_loop(queries, keys, vals, s, causal: bool, qk_scale: float)
 
 @torch.jit.script
 def do_forward_chunk_triton(queries, keys, vals, s, causal: bool, qk_scale: float) -> Tuple[torch.Tensor, torch.Tensor]:
-    s_n = s + keys.transpose(-1, -2) @ vals
+    s_n = s + qk_scale * keys.transpose(-1, -2) @ vals
     output = triton_linear_attn_func(queries, keys, vals, causal, qk_scale)
     output = output + (queries @ s)
     return output, s_n

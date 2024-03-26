@@ -71,9 +71,9 @@ def lightning_attn_func(q, k, v, causal: bool, qk_scale: float, depth: int = Non
     else:
         s = no_slope_tensor(h, q.device, q.dtype)
 
-    output = lightning_attn_ops(q, k, v, s)
+    output = lightning_attn_ops(q, k * qk_scale, v, s)
     if normalize:
-        norm = torch.clamp_min(torch.einsum("nhld, nhld->nhl", q, k.cumsum(2)), 1e-6)
+        norm = torch.clamp_min(torch.einsum("nhld, nhld->nhl", q, k.cumsum(2) * qk_scale), 1e-6)
         return output / norm.unsqueeze(-1)
     else:
         return output
@@ -83,9 +83,9 @@ def lightning_attn_func(q, k, v, causal: bool, qk_scale: float, depth: int = Non
 def linear_attn_decay_func(q, k, v, causal: bool, qk_scale: float, depth: int = None, start: float = None, normalize: bool = False) -> torch.Tensor:
     h = q.shape[1]
     s = depth_slope_tensor(h, depth, start, q.device, q.dtype)
-    output = linear_attn_decay_ops(q, k, v, s)
+    output = linear_attn_decay_ops(q, k * qk_scale, v, s)
     if normalize:
-        norm = torch.clamp_min(torch.einsum("nhld, nhld->nhl", q, k.cumsum(2)), 1e-6)
+        norm = torch.clamp_min(torch.einsum("nhld, nhld->nhl", q, k.cumsum(2) * qk_scale), 1e-6)
         return output / norm.unsqueeze(-1)
     else:
         return output
@@ -94,22 +94,22 @@ def linear_attn_decay_func(q, k, v, causal: bool, qk_scale: float, depth: int = 
 @torch.jit.script
 def linear_attn_func(q, k, v, causal: bool, qk_scale: float, normalize: bool=False) -> torch.Tensor:
     """
-    This is the linear attention function, which is a kernel linear approximation of the softmax function.
-
+    This is the linear attention function.
     Args:
         q: queries, shape (batch_size, num_heads, seq_len, dim_qk)
         k: keys, shape (batch_size, num_heads, seq_len, dim_qk)
         v: values, shape (batch_size, num_heads, seq_len, dim_v)
         causal: whether to apply a causal mask
         qk_scale: scale factor for queries and keys
+        normalize: whether to normalize the output by the sum of the attention weights
     """
     assert causal, "Only causal attention is supported"
     lin_attention = q @ (k.transpose(-2, -1) * qk_scale)
     mask = torch.tril(torch.ones_like(lin_attention[:1, :1]), diagonal=0) == 0
     lin_attention = lin_attention.masked_fill(mask, float(0.0))
-    output = lin_attention @ v  # (B, nh, T, T) x (B, nh, T, h[s) -> (B, nh, T, hs)
+    output = lin_attention @ v  # (B, nh, T, T) x (B, nh, T, hs) -> (B, nh, T, hs)
     if normalize:
-        norm = torch.clamp_min(torch.einsum("nhld, nhld->nhl", q, k.cumsum(2)), 1e-6)
+        norm = torch.clamp_min(torch.einsum("nhld, nhld->nhl", q, k.cumsum(2) * qk_scale), 1e-6)
         return output / norm.unsqueeze(-1)
     else:
         return output
