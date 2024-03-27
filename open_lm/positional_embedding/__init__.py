@@ -9,13 +9,13 @@ from open_lm.positional_embedding.identity import IdentityWithCast
 def get_pos_embed(args: Params):
     head_dim = args.qk_head_dim
     if args.positional_embedding_type == "rotary":
-        return RotaryWithCast(head_dim, args.seq_len)
+        return RotaryWithCast(head_dim, args.seq_len, base_frequency=args.rotary_base_frequency)
     elif args.positional_embedding_type == "llama_rotary":
-        return LLaMARotaryWithCast(head_dim, args.n_heads, args.seq_len)
+        return LLaMARotaryWithCast(head_dim, args.n_heads, args.seq_len, base_frequency=args.rotary_base_frequency)
     elif args.positional_embedding_type == "head_rotary":
-        return HeadRotaryWithCast(head_dim, args.seq_len)
+        return HeadRotaryWithCast(head_dim, args.seq_len, base_frequency=args.rotary_base_frequency)
     elif args.positional_embedding_type == "relative_bias":
-        return RelativeBiasEncodingWithCast(head_dim, args.seq_len)
+        return RelativeBiasEncodingWithCast(head_dim, args.seq_len, base_frequency=args.rotary_base_frequency)
     elif args.positional_embedding_type == "identity":
         return IdentityWithCast()
     else:
