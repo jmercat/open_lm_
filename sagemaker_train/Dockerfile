@@ -32,6 +32,7 @@ RUN git clone https://github.com/OpenNLPLab/lightning-attention.git
 RUN cd lightning-attention && pip install -e .
 
 RUN pip install mamba-ssm
+ENV NCCL_DEBUG=info
 
 # RUN rm /opt/ml/code/setup.py
 COPY . /opt/ml/code/

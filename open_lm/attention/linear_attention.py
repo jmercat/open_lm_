@@ -36,6 +36,7 @@ class LinearAttn(nn.Module):
             n_heads=args.n_heads,
             seq_len=args.seq_len,
             positional_embedding_type=args.positional_embedding_type,
+            rotary_base_frequency=args.rotary_base_frequency,
         )
         self.pos_embed = get_pos_embed(args2)
         # If depth is None set to None to use default value, if <= 0 set to scaled layer_id

@@ -67,10 +67,9 @@ def lightning_attn_func(q, k, v, causal: bool, qk_scale: float, depth: int = Non
     # v = torch.randn((b, h, n, e), dtype=dtype, device=device).requires_grad_()
     h = q.shape[1]
     if use_decay:
-        s = depth_slope_tensor(h, depth, start, q.device, q.dtype)
+        s = depth_slope_tensor(h, depth, start, q.device, torch.float32)
     else:
         s = no_slope_tensor(h, q.device, q.dtype)
-
     output = lightning_attn_ops(q, k * qk_scale, v, s)
     if normalize:
         norm = torch.clamp_min(torch.einsum("nhld, nhld->nhl", q, k.cumsum(2) * qk_scale), 1e-6)
@@ -82,7 +81,7 @@ def lightning_attn_func(q, k, v, causal: bool, qk_scale: float, depth: int = Non
 # @torch.jit.script
 def linear_attn_decay_func(q, k, v, causal: bool, qk_scale: float, depth: int = None, start: float = None, normalize: bool = False) -> torch.Tensor:
     h = q.shape[1]
-    s = depth_slope_tensor(h, depth, start, q.device, q.dtype)
+    s = depth_slope_tensor(h, depth, start, q.device, torch.float32)
     output = linear_attn_decay_ops(q, k * qk_scale, v, s)
     if normalize:
         norm = torch.clamp_min(torch.einsum("nhld, nhld->nhl", q, k.cumsum(2) * qk_scale), 1e-6)
@@ -235,7 +234,7 @@ def lightning_taylor_attn_func(q, k, v, causal: bool, qk_scale: float, depth: in
     """
     h = q.shape[1]
     if use_decay:
-        s = depth_slope_tensor(h, depth, start, q.device, q.dtype)
+        s = depth_slope_tensor(h, depth, start, q.device, torch.float32)
     else:
         s = no_slope_tensor(h, q.device, q.dtype)
 
@@ -280,7 +279,7 @@ def lightning_quadratic_attn_func(q, k, v, causal: bool, qk_scale: float, depth:
     """
     h = q.shape[1]
     if use_decay:
-        s = depth_slope_tensor(h, depth, start, q.device, q.dtype)
+        s = depth_slope_tensor(h, depth, start, q.device, torch.float32)
     else:
         s = no_slope_tensor(h, q.device, q.dtype)
 

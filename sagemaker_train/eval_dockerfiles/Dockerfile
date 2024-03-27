@@ -38,5 +38,7 @@ COPY . /opt/ml/code/
 RUN rm -f /opt/ml/code/requirements.txt
 RUN rm -f /opt/ml/code/setup.py
 
+ENV NCCL_DEBUG=info
+
 # Defines a script entrypoint 
 ENV SAGEMAKER_PROGRAM eval/eval_with_lm_eval_harness.py
