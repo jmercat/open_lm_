@@ -50,6 +50,9 @@ def train_one_epoch(model, data, loss, epoch, step, optimizer, scaler, scheduler
             data, but rather the number of tokens specified by `--train-num-samples`, rounded based on shard size.
             As such, the number of steps in an "epoch" can vary, and we have to keep track of steps separately.
     """
+
+    step_per_epoch = total_steps // args.epochs
+
     device = torch.device(args.device)
     autocast = get_autocast(args.precision)
 
@@ -57,7 +60,6 @@ def train_one_epoch(model, data, loss, epoch, step, optimizer, scaler, scheduler
 
     data["train"].set_epoch(epoch)  # set epoch in process safe manner via sampler or shared_epoch
     dataloader = data["train"].dataloader
-    num_batches_per_epoch = dataloader.num_batches
     sample_digits = math.ceil(math.log(dataloader.num_samples + 1, 10))
 
     losses_m = AverageMeter()
@@ -94,6 +96,8 @@ def train_one_epoch(model, data, loss, epoch, step, optimizer, scaler, scheduler
 
         if step >= total_steps:
             logging.warning(f"step: {step} has reached/exceeded total_steps: {total_steps}. ending training.")
+            break
+        if i >= step_per_epoch:
             break
 
         try:
@@ -202,12 +206,12 @@ def train_one_epoch(model, data, loss, epoch, step, optimizer, scaler, scheduler
         step += 1
 
         if is_master(args) and (
-            i % args.log_every_n_steps == 0 or batch_count == num_batches_per_epoch or step == total_steps - 1
+            i % args.log_every_n_steps == 0 or i == step_per_epoch - 1 or step == total_steps - 1
         ):
             batch_size = len(inputs)
             num_samples = batch_count * batch_size * args.world_size
             samples_per_epoch = dataloader.num_samples
-            percent_complete = 100.0 * batch_count / num_batches_per_epoch
+            percent_complete = 100.0 * i / step_per_epoch
 
             # gathered_loss = [torch.zeros_like(total_loss) for _ in range(args.world_size)]
             # torch.distributed.all_gather(gathered_loss, total_loss)
