@@ -112,6 +112,13 @@ def add_model_args(parser):
         help="Base frequency for rotary positional embeddings. This might be overridden by the model config.",
     )
     parser.add_argument(
+        "--gate-type",
+        type=str,
+        default="none",
+        choices=["none", "v1", "v2", "v3", "v4"],
+        help="Type of gate to use. This might be overridden by the model config.",
+    )
+    parser.add_argument(
         "--moe-freq",
         type=int,
         default=0,
@@ -159,7 +166,7 @@ def add_model_args(parser):
         "--attn-name",
         type=str,
         default="xformers_attn",
-        choices=["xformers_attn", "torch_attn", "custom_attn", "linear_attn", "linear_quadratic_attn", "loop_linear_attn", "fast_linear_attn", "lightning_attn", "lightning_attn_no_decay"],
+        choices=["xformers_attn", "torch_attn", "custom_attn", "linear_attn", "linear_dd_attn", "linear_quadratic_attn", "loop_linear_attn", "fast_linear_attn", "lightning_attn", "lightning_attn_no_decay"],
         help="type of attention to use",
     )
     parser.add_argument(
@@ -948,6 +955,7 @@ class Params:
     attn_params: AttnParams = AttnParams()
     apply_qk_norm: bool = False
     qk_norm_type: str = "before"
+    gate_type: str = "none"
     moe_loss_weight: float = 0.1
     moe_capacity_factor: float = 1.25
     moe_expert_model_parallelism: bool = False
@@ -1043,6 +1051,7 @@ def create_params(args):
             ),
             apply_qk_norm=cfg.get("qk_norm", args.qk_norm),
             qk_norm_type=cfg.get("qk_norm_type", args.qk_norm_type),
+            gate_type=cfg.get("gate_type", args.gate_type),
             positional_embedding_type=cfg.get("positional_embedding_type", args.positional_embedding_type),
             rotary_base_frequency=cfg.get("rotary_base_frequency", args.rotary_base_frequency),
             ffn_type=cfg.get("ffn_type", args.ffn_type),

@@ -121,6 +121,20 @@ def main_after_setup_move(args):
         profile=args.profile,
     )
 
+    # ##########
+    # # Test if the config file defines a checkpoint s3 that does not already exist
+    # ##########
+
+    # with open(args.cfg_path, "r") as f:
+    #     cfg = f.read()
+    #     checkpoint_s3 = cfg.split("remote_sync: ")[1].split("\n")[0]
+    #     if not checkpoint_s3.startswith("s3://"):
+    #         raise ValueError("Checkpoint s3 path must start with s3://")
+    #     if not checkpoint_s3.endswith("/"):
+    #         checkpoint_s3 += "/"
+    #     name = cfg.read()
+    #     checkpoint_s3 += 
+
     ##########
     # Create session and make sure of account and region
     ##########

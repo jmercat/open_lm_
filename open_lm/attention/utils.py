@@ -8,7 +8,8 @@ import xformers.ops as xops
 from open_lm.attention.linear_kernel import (
     linear_attn_func, linear_quadratic_attn_func,
     lightning_attn_func, linear_attn_decay_func, depth_slope_tensor,
-    linear_taylor_attn_func, lightning_taylor_attn_func, lightning_quadratic_attn_func
+    linear_taylor_attn_func, lightning_taylor_attn_func, lightning_quadratic_attn_func,
+    linear_attn_dd_func, lightning_attn_dd_func
 )
 from open_lm.attention.triton_linear_kernel import triton_linear_attn_func
 from open_lm.attention import ATTN_ACTIVATIONS, ATTN_SEQ_SCALARS
@@ -20,6 +21,10 @@ def get_linear_attn_func(args, projection_factor=1.0, depth: int = None, start: 
             # Recurrent not implemented for normalized attention
             return partial(linear_attn_func, normalize=normalize), None, None
         return partial(linear_attn_func, normalize=normalize), do_forward_chunk_linear, do_forward_recurrent
+    elif args.attn_params.name == "linear_dd_attn":
+        return partial(linear_attn_dd_func, normalize=normalize), None, None
+    elif args.attn_params.name == "lightning_dd_attn":
+        return partial(lightning_attn_dd_func, depth=depth, start=start, normalize=normalize), None, None
     elif args.attn_params.name == "linear_quadratic_attn":
         if normalize:
             # Recurrent not implemented for normalized attention

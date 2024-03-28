@@ -21,6 +21,7 @@ class LinearAttn(nn.Module):
         self.linear_embed = not args.no_linear_embed
         self.qk_in_head_dim = args.qk_head_dim
         self.v_head_dim = args.v_head_dim
+      
         if self.linear_embed:
             self.qk_in_head_dim = args.dim // args.n_heads
             self.in_proj = nn.Linear(args.dim, (args.n_heads * self.qk_in_head_dim + self.n_heads_kv * self.qk_in_head_dim + self.n_heads_kv * self.v_head_dim), bias=False)
@@ -29,6 +30,16 @@ class LinearAttn(nn.Module):
 
         self.projection_factor = projection_factor
         self.out_proj = nn.Linear(args.n_heads * self.v_head_dim, args.dim, bias=False)
+        gate_use_bias = True if args.gate_type in ["v2", "v3", "v4"] else False
+        gate_input_dim = self.v_head_dim * self.n_heads + args.dim if args.gate_type == "v4" else args.dim
+        if args.gate_type != "none":
+            self.out_gate = nn.Linear(gate_input_dim, args.dim, bias=gate_use_bias)
+            self.gate_act = nn.Sigmoid()
+        
+        self.use_dd = args.attn_params.name == "linear_dd_attn"
+        if self.use_dd:
+            self.dynamic_decay = nn.Linear(args.dim, self.n_heads, bias=True)
+            
         args2 = Params(
             dim=int(self.qk_head_dim * self.n_heads * projection_factor),
             qk_head_dim=int(projection_factor * self.qk_head_dim),
@@ -48,6 +59,7 @@ class LinearAttn(nn.Module):
         self.qk_norm_type = args.qk_norm_type
 
         self.use_groupnorm = not args.no_linear_groupnorm
+        self.gate_type = args.gate_type
         if self.use_groupnorm:
             self._totrain_gn = nn.GroupNorm(num_groups=args.n_heads, num_channels=args.n_heads * self.v_head_dim, affine=False)
 
@@ -157,13 +169,28 @@ class LinearAttn(nn.Module):
         vals = vals.transpose(1, 2).contiguous()
         return queries, keys, vals
 
-    def _output(self, output: torch.Tensor):
+    def _output(self, output: torch.Tensor, gate_input: torch.Tensor = None):
         output = output.transpose(1, 2).contiguous()
         batchsize, seqlen = output.shape[:2]
+        assert self.gate_type in ["none", "v1", "v2", "v3", "v4"]
+
+        if self.gate_type in ["v4"]:
+            output = output.reshape(batchsize, seqlen, self.v_head_dim * self.n_heads)
+            gate_input = torch.cat([output, gate_input], dim=-1)
+
+        if self.gate_type in ["v2", "v4"]:
+            gate = self.gate_act(self.out_gate(gate_input))
+            output = output.reshape(batchsize, seqlen, self.v_head_dim * self.n_heads)
+            output = output * gate
+
         if self.use_groupnorm:
             output = self._totrain_gn(
                 output.reshape(batchsize * seqlen, self.v_head_dim * self.n_heads)
             )
+
+        if self.gate_type in ["v1", "v3"]:
+            gate = self.gate_act(self.out_gate(gate_input))
+            output = output * gate
 
         output = output.view(batchsize, seqlen, self.v_head_dim * self.n_heads)
 
@@ -205,12 +232,18 @@ class LinearAttn(nn.Module):
         # seqlen = x.shape[1]
         # self._set_mask(seqlen, x.device)
         queries, keys, vals = self._get_qkv(x)
-
-        output = self.linear_attn_fn(queries, keys, vals, causal, self.qk_scale)
+        
+        
+        if self.use_dd:
+            dd = torch.sigmoid(self.dynamic_decay(x))
+            dd = dd.transpose(1, 2)
+            output = self.linear_attn_fn(queries, keys, vals, causal, self.qk_scale, decay=dd)
+        else:
+            output = self.linear_attn_fn(queries, keys, vals, causal, self.qk_scale)
         # lin_attention = (queries @ keys.transpose(-2, -1))
         # lin_attention = lin_attention.masked_fill(self.mask[:, :, :seqlen, :seqlen] == 0, float(0.0))
         # output = lin_attention @ vals # (B, nh, T, T) x (B, nh, T, h[s) -> (B, nh, T, hs)
-        return self._output(output)
+        return self._output(output, x)
 
     def forward_recurrent(
         self,
@@ -239,7 +272,7 @@ class LinearAttn(nn.Module):
 
         output, s_n = self.do_forward_recurrent(queries, keys, vals, s, qk_scale=self.qk_scale)
 
-        return self._output(output), s_n
+        return self._output(output, x), s_n
 
     def forward_chunk(
         self,
@@ -273,4 +306,4 @@ class LinearAttn(nn.Module):
             out.append(output)
 
         output = torch.cat(out, dim=2)
-        return self._output(output), s
+        return self._output(output, x), s
