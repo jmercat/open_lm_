@@ -28,10 +28,18 @@ def get_linear_attn_func(args, projection_factor=1.0, depth: int = None, start: 
     elif args.attn_params.name == "lightning_attn":
         if normalize:
             return partial(lightning_attn_func, depth=depth, start=start, normalize=normalize), None, None
-        return partial(lightning_attn_func, depth=depth, start=start, use_decay=True), do_forward_chunk_linear_decay, partial(do_forward_recurrent, use_decay=True, depth=depth, start=start),
+        return (
+            partial(lightning_attn_func, use_decay=True, depth=depth, start=start),
+            partial(do_forward_chunk_linear_decay, depth=depth, start=start),
+            partial(do_forward_recurrent, use_decay=True, depth=depth, start=start)
+        )
     elif args.attn_params.name == "lightning_attn_no_decay":
         if normalize:
-            return partial(lightning_attn_func, depth=depth, start=start, normalize=normalize), None, None
+            return (
+                partial(lightning_attn_func, depth=depth, start=start, normalize=normalize), 
+                None,
+                None
+            )
         return partial(lightning_attn_func, use_decay=False), do_forward_chunk_linear, partial(do_forward_recurrent, use_decay=False)
     elif args.attn_params.name == "decay_linear_attn":
         if normalize:
@@ -182,26 +190,30 @@ def get_attn_func(
 
 
 # @torch.jit.script
-def do_forward_recurrent(queries, keys, vals, s, use_decay=False, depth=None) -> Tuple[torch.Tensor, torch.Tensor]:
+def do_forward_recurrent(queries, keys, vals, s, use_decay=False, qk_scale=1, depth=None, start=None) -> Tuple[torch.Tensor, torch.Tensor]:
     if use_decay:
-        slope = depth_slope_tensor(queries.shape[1], depth, None, queries.device, queries.dtype)
+        slope = depth_slope_tensor(queries.shape[1], depth, start, queries.device, queries.dtype)
         gamma = torch.exp(- slope).reshape(1, queries.shape[1], 1, 1)
     else:
         gamma = 1.0
-    s_n = s + keys.transpose(-1, -2) @ vals
+    s_n = s + (keys.transpose(-1, -2)*qk_scale) @ vals
     output = queries @ s_n
-    return output, gamma*s_n
+    return output, gamma * s_n
 
 # @torch.jit.script
 #TODO: this has not been tested!!!
-def do_forward_chunk_linear_decay(queries, keys, vals, s, causal: bool=True, qk_scale: float=1, depth: int = None) -> Tuple[torch.Tensor, torch.Tensor]:
+def do_forward_chunk_linear_decay(queries, keys, vals, s, use_decay, qk_scale: float = 1, depth: int = None, start: float = None) -> Tuple[torch.Tensor, torch.Tensor]:
     h = queries.shape[1]
-    slope = depth_slope_tensor(h, depth, None, queries.device, queries.dtype)
-    chunk_len_cummul = torch.arange(queries.shape[-2], device=slope.device).view(1, 1, -1, 1)
-    gamma_cummul = torch.exp( - slope.reshape(1, h, 1, 1) * chunk_len_cummul)
-    gamma_final = torch.exp( - slope.reshape(1, h, 1, 1) * queries.shape[-2])
-    s_n = gamma_final * s + qk_scale * keys.transpose(-1, -2) @ (gamma_cummul * vals)
-    output = lightning_attn_func(queries, keys, vals, causal, qk_scale, depth, use_decay=True)
+    slope = depth_slope_tensor(h, depth, start, queries.device, queries.dtype)
+    if use_decay:
+        chunk_len_cummul = torch.arange(queries.shape[-2], device=slope.device).view(1, 1, -1, 1)
+        gamma_cummul = torch.exp( - slope.reshape(1, h, 1, 1) * chunk_len_cummul)
+        gamma_final = torch.exp( - slope.reshape(1, h, 1, 1) * queries.shape[-2])
+    else:
+        gamma_cummul = 1.0
+        gamma_final = 1.0
+    s_n = gamma_final * s + (qk_scale * keys.transpose(-1, -2)) @ (gamma_cummul * vals)
+    output = lightning_attn_func(queries, keys, vals, True, qk_scale, depth, use_decay=use_decay)
     # output = linear_attn_decay_func(queries, keys, vals, causal, qk_scale, depth)
     output = output + (gamma_cummul * queries) @ s
     return output, s_n
