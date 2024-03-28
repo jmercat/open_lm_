@@ -9,8 +9,8 @@
     "qk_norm": true,
     "model_norm": "gain_only_lp_layer_norm",
     "positional_embedding_type": "rotary",
-    "attn_name": "linear_dd_attn",
-    "decay_start": 0.001,
-    "decay_depth": 6,
+    "attn_name": "lightning_attn",
+    "decay_start": null,
+    "decay_depth": null,
     "gate_type": "none"
 }

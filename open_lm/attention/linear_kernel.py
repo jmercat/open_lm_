@@ -43,11 +43,15 @@ def get_slopes(n, depth, start):
 
 def depth_slope_tensor(n_attention_heads: int, depth: int, start: float, device: torch.device, dtype: torch.dtype):
 
-    # h, 1, 1
-    slopes = torch.tensor(get_slopes(n_attention_heads, depth, start), dtype=dtype, device=device).reshape(
-        n_attention_heads, 1,
-    )
-
+    if depth is None:
+        head_count = torch.arange(n_attention_heads, device=device, dtype=dtype)
+        gamma = 1 - torch.exp2(-5 - head_count.float())
+        slopes = -torch.log(gamma.unsqueeze(-1))
+    else:
+        # h, 1, 1
+        slopes = torch.tensor(get_slopes(n_attention_heads, depth, start), dtype=dtype, device=device).reshape(
+            n_attention_heads, 1,
+        )
     return slopes
 
 def lightning_attn_func(q, k, v, causal: bool, qk_scale: float, depth: int = None, start: float = None, use_decay: bool = True, normalize: bool = False) -> torch.Tensor:
@@ -78,15 +82,17 @@ def lightning_attn_func(q, k, v, causal: bool, qk_scale: float, depth: int = Non
         return output / norm.unsqueeze(-1)
     else:
         return output
-    
+
+
 @torch.jit.script
 def _get_decay(decay: torch.Tensor, seq_len: int) -> Tuple[torch.Tensor, torch.Tensor]:
-    q_decay = torch.exp2(-(decay / math.sqrt(4 * seq_len)).cumsum(-1))
+    q_decay = torch.exp2(-(decay / 20).cumsum(-1)).clamp(min=1e-16, max=1e-16)
     k_decay = q_decay.clone().flip(-1)
-    qk_decay_scale = 1.0 / (q_decay[..., 0:1] * k_decay[..., 0:1])
+    qk_decay_scale = 1.0 / (q_decay[..., 0:1] * k_decay[..., 0:1]).clamp_min(1e-16)
     q_decay = (q_decay).unsqueeze(-1)
     k_decay = (k_decay * qk_decay_scale).unsqueeze(-1)
     return q_decay, k_decay
+
 
 def lightning_attn_dd_func(q, k, v, causal: bool, qk_scale: float, decay: torch.Tensor, normalize: bool = False) -> torch.Tensor:
     """
@@ -144,11 +150,12 @@ def linear_attn_dd_func(q, k, v, causal: bool, qk_scale: float, decay: torch.Ten
     """
     # assert causal, "Only causal attention is supported"
     seq_len = q.shape[2]
-    decay = decay.cumsum(-1)/2
+    decay = decay.cumsum(-1) / 2
     decay = decay.unsqueeze(-1) + decay.unsqueeze(-2).flip(-1)
     mask = torch.tril(torch.ones(size=(1, 1, seq_len, seq_len), device=q.device), diagonal=0) == 0
     decay = decay.masked_fill(mask, float("inf"))
-    decay = torch.exp2(decay.min(-1, keepdim=True).values.min(-2, keepdim=True).values - decay).to(v.dtype)
+    # decay = torch.exp2(decay.min(-1, keepdim=True).values.min(-2, keepdim=True).values - decay).to(v.dtype)
+    decay = torch.exp2(decay[..., 0:1, 0:1] - decay).to(v.dtype)
     lin_attention = q @ (k.transpose(-2, -1) * qk_scale)
     lin_attention = lin_attention.masked_fill(mask, float(0.0))
     output = (lin_attention * decay) @ v  # (B, nh, T, T) x (B, nh, T, hs) -> (B, nh, T, hs)

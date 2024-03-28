@@ -150,3 +150,10 @@ data/
 secrets.env
 checkpoints/
 experiments/
+tmp/
+attention_logs/
+.cifar/
+eval/sagemaker_scripts/configs/
+eval/sagemaker_scripts/model_configs/
+tests/assets/
+training/eval_data/

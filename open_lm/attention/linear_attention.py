@@ -36,7 +36,7 @@ class LinearAttn(nn.Module):
             self.out_gate = nn.Linear(gate_input_dim, args.dim, bias=gate_use_bias)
             self.gate_act = nn.Sigmoid()
         
-        self.use_dd = args.attn_params.name == "linear_dd_attn"
+        self.use_dd = args.attn_params.name in ["linear_dd_attn", "lightning_dd_attn"]
         if self.use_dd:
             self.dynamic_decay = nn.Linear(args.dim, self.n_heads, bias=True)
             
@@ -51,9 +51,10 @@ class LinearAttn(nn.Module):
         )
         self.pos_embed = get_pos_embed(args2)
         # If depth is None set to None to use default value, if <= 0 set to scaled layer_id
-        depth = args.decay_depth if args.decay_depth >= 0 else max(layer_id // 4, 4)
         if args.decay_depth is None:
             depth = None
+        else:
+            depth = args.decay_depth if args.decay_depth >= 0 else max(layer_id // 4, 4)
         self.linear_attn_fn, self.do_forward_chunk, self.do_forward_recurrent = get_linear_attn_func(args, projection_factor, depth=depth, start=args.decay_start, normalize=args.no_linear_groupnorm)
         self.apply_qk_norm = args.apply_qk_norm
         self.qk_norm_type = args.qk_norm_type
@@ -232,8 +233,7 @@ class LinearAttn(nn.Module):
         # seqlen = x.shape[1]
         # self._set_mask(seqlen, x.device)
         queries, keys, vals = self._get_qkv(x)
-        
-        
+         
         if self.use_dd:
             dd = torch.sigmoid(self.dynamic_decay(x))
             dd = dd.transpose(1, 2)

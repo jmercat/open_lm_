@@ -24,7 +24,7 @@ def get_linear_attn_func(args, projection_factor=1.0, depth: int = None, start: 
     elif args.attn_params.name == "linear_dd_attn":
         return partial(linear_attn_dd_func, normalize=normalize), None, None
     elif args.attn_params.name == "lightning_dd_attn":
-        return partial(lightning_attn_dd_func, depth=depth, start=start, normalize=normalize), None, None
+        return partial(lightning_attn_dd_func, normalize=normalize), None, None
     elif args.attn_params.name == "linear_quadratic_attn":
         if normalize:
             # Recurrent not implemented for normalized attention
