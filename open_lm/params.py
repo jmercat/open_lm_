@@ -125,6 +125,12 @@ def add_model_args(parser):
         help="if set > 0, we will add MoE layer to every moe_freq layer.",
     )
     parser.add_argument(
+        "--linear-freq",
+        type=float,
+        default=0.0,
+        help="if set > 0, we will add linear attention to every linear_freq layer.",
+    )
+    parser.add_argument(
         "--moe-num-experts",
         type=int,
         default=None,
@@ -963,6 +969,7 @@ class Params:
     moe_num_experts: int = 8
     moe_top_k: int = 2
     moe_freq: int = 0
+    linear_freq: float = 0.0
     positional_embedding_type: str = "rotary"
     ffn_type: str = "swiglu"
     rotary_base_frequency: int = 10000
@@ -1062,6 +1069,7 @@ def create_params(args):
             moe_capacity_factor=cfg.get("moe_capacity_factor", args.moe_capacity_factor),
             moe_freq=cfg.get("moe_freq", args.moe_freq),
             moe_top_k=cfg.get("moe_top_k", args.moe_top_k),
+            linear_freq=cfg.get("linear_freq", args.linear_freq),
             no_linear_embed=args.no_linear_embed,
             no_linear_groupnorm=args.no_linear_groupnorm,
             decay_depth=cfg.get("decay_depth", args.decay_depth),

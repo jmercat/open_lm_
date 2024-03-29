@@ -144,6 +144,16 @@ class Transformer(nn.Module, PyTorchModelHubMixin):
                 params.ffn_type = "moe"
             else:
                 params.ffn_type = ffn_type_
+            if params.linear_freq > 1 and layer_id % int(params.linear_freq) == 0:
+                params.attn_params.name = "lightning_attn"
+            elif params.linear_freq <= 0:
+                params.attn_params.name = "xformers_attn"
+
+            if params.linear_freq > 0 and layer_id % int(1 / params.linear_freq) == 0:
+                params.attn_params.name = "xformers_attn"
+            else:
+                params.attn_params.name = "lightning_attn"
+
             self.layers.append(Block(layer_id, params))
 
         # get class for normalization layers

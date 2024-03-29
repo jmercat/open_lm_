@@ -224,6 +224,7 @@ def main_after_setup_move(args):
         "keep_alive_period_in_seconds": 30 * 60 if not args.spot_instance else None,  # 30 minutes
         "dependencies": [SSHEstimatorWrapper.dependency_dir()],
         "volume_size": 64,
+        "environment": {"SM_USE_RESERVED_CAPACITY": "1"},
     }
 
     if args.command == "python":
