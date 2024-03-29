@@ -96,7 +96,7 @@ def main_wrapper():
             "wandb": False,
             "config": f"eval/sagemaker_scripts/model_configs/{params_name}",
             "seq_len": 2048,
-            "load_not_strict": True,
+            "load_not_strict": False,
         }
     )
     if namespace.model is None:

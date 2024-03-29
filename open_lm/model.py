@@ -147,11 +147,9 @@ class Transformer(nn.Module, PyTorchModelHubMixin):
             
             if params.linear_freq > 1 and layer_id % int(params.linear_freq) == 0:
                 params.attn_params.name = "lightning_attn"
-            elif params.linear_freq <= 0:
+            elif params.linear_freq > 0 and layer_id % int(1 / params.linear_freq) == int(1 / (2 * params.linear_freq)):
                 params.attn_params.name = "xformers_attn"
-            elif params.linear_freq > 0 and layer_id % int(1 / params.linear_freq) == 0:
-                params.attn_params.name = "xformers_attn"
-            else:
+            elif params.linear_freq > 0:
                 params.attn_params.name = "lightning_attn"
 
             self.layers.append(Block(layer_id, params))

@@ -1,0 +1,19 @@
+{
+    "hidden_dim": 4096,
+    "intermediate_dim_mlp": 14336,
+    "n_layers": 32,
+    "n_heads": 32,
+    "n_heads_kv": 8,
+    "seq_len": 8192,
+    "vocab_size": 32000,
+    "post_embed_norm": false,
+    "weight_tying": false,
+    "qk_norm": false,
+    "qk_norm_type": "before",
+    "model_norm": "rms_norm",
+    "positional_embedding_type": "rotary",
+    "ffn_type": "swiglu",
+    "attn_name": "lightning_attn",
+    "linear_freq": 0.125,
+    "rotary-base-frequency": 1000000
+}

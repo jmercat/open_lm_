@@ -1,0 +1,43 @@
+accum-freq: 1
+beta1: 0.9
+beta2: 0.95
+data-key: "json.gz"
+dataset-resampled: False
+delete-previous-checkpoint: False
+# Total 25B * 64 = 1.6T tokens
+epochs: 10
+fsdp: True
+fsdp-limit-all-gathers: True
+grad-checkpointing: True
+grad-clip-norm: 1
+log-every-n-steps: 20
+
+model: "mistral_7b_hybrid_8k_025_noqk"
+name: "mistral_hybrid_10b_freq025_noqk_midlayer"
+linear-freq: 0.25
+decay-start: null
+qk_norm: False
+rotary-base-frequency: 1_000_000
+
+precision: "amp_bfloat16"
+report-to: "wandb"
+seed: 124
+dataset-manifest: ["s3://tri-ml-datasets/openlm/dcnlp/datasets/rw_original_mistral_8k/manifest.jsonl"]
+train-num-samples: 2_000_000_000
+wandb-project-name: "lm1"
+workers: 4
+logs: /opt/ml/checkpoints/
+remote-sync: s3://tri-ml-datasets/openlm/tri/checkpoints/
+ignore-parse-errors: True
+
+global-batch-size: 256
+fsdp-amp: True
+fsdp-pure-bf16: False
+lr: 3.e-5
+lr-cooldown-end: 1.e-5
+warmup: 1000
+wd: 0.1
+z-loss-coefficient: 1.e-4
+# pretrained: s3://tri-ml-datasets/openlm/tri/checkpoints/mistral_7b_linear_rw_uptrain/checkpointsheckpoints/epoch_5.pt
+pretrained: s3://tri-ml-datasets/openlm/tri/checkpoints/mistral_7b/model.pt
+load-not-strict: True
