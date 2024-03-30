@@ -12,9 +12,9 @@ grad-checkpointing: True
 grad-clip-norm: 1
 log-every-n-steps: 20
 
-model: "mistral_7b_hybrid_8k_025_noqk"
-name: "mistral_hybrid_10b_freq025_noqk_midlayer"
-linear-freq: 0.25
+model: "mistral_7b_hybrid_8k_0125_noqk"
+name: "mistral_hybrid_20b_freq0125_noqk_midlayer"
+linear-freq: 0.125
 decay-start: null
 qk_norm: False
 rotary-base-frequency: 1_000_000

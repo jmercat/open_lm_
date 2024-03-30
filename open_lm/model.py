@@ -12,6 +12,7 @@ from open_lm.norms import get_norm_class
 from open_lm.params import Params, create_params
 from open_lm.attention.custom_attention import CustomAttn
 from open_lm.attention.linear_attention import LinearAttn
+from dataclasses import asdict
 
 
 # from open_lm.moe.mixture_of_experts import MoE
@@ -216,7 +217,9 @@ class Mamba(nn.Module):
             )
 
         super().__init__()
+        params = asdict(params)
         self.seq_len = params.pop("seq_len")
+        params.pop("weight_tying")
         self.vocab_size = params["vocab_size"]
 
         self.model = MambaLMHeadModel(MambaConfig(**params))

@@ -1,4 +1,4 @@
-accum-freq: 1
+accum-freq: 4
 beta1: 0.9
 beta2: 0.95
 data-key: "json"
@@ -13,6 +13,7 @@ grad-clip-norm: 1
 log-every-n-steps: 20
 model: "linear_1b_long"
 name: "linear_1b_32k_lightning_no_decay"
+
 precision: "amp_bfloat16"
 report-to: "wandb"
 seed: 124
@@ -27,10 +28,10 @@ qk-norm: True
 ignore-parse-errors: True
 # only-train-keywords: "totrain"
 
-global-batch-size: 32
+global-batch-size: 1024
 fsdp-amp: True
 fsdp-pure-bf16: False
-lr: 5.e-5
+lr: 2.e-5
 lr-cooldown-end: 1.e-5
 warmup: 2000
 wd: 0.1

@@ -271,7 +271,6 @@ class LinearAttn(nn.Module):
         queries, keys, vals = self._get_qkv(x, offset)
 
         output, s_n = self.do_forward_recurrent(queries, keys, vals, s, qk_scale=self.qk_scale)
-
         return self._output(output, x), s_n
 
     def forward_chunk(
