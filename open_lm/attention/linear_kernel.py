@@ -2,6 +2,8 @@ import math
 import torch
 from lightning_attn import lightning_attn_func as lightning_attn_ops
 from lightning_attn import linear_attn as linear_attn_decay_ops
+# from open_lm.attention.lightning_attn2_dd import lightning_attn_func_dd as lightning_attn_ops_dd
+# from fla.ops.gla import chunk_gla, fused_chunk_gla, fused_recurrent_gla
 from typing import Tuple
 
 
@@ -94,35 +96,6 @@ def _get_decay(decay: torch.Tensor, seq_len: int) -> Tuple[torch.Tensor, torch.T
     return q_decay, k_decay
 
 
-def lightning_attn_dd_func(q, k, v, causal: bool, qk_scale: float, decay: torch.Tensor, normalize: bool = False) -> torch.Tensor:
-    """
-    This is the lightning attention function, which is a kernel linear approximation of the softmax function 
-    Almost the same as linear_attn_func but using the triton kernel from lightning_attn and a decaying factor (from RetNet paper https://arxiv.org/pdf/2307.08621.pdf)
-    as defined by the depth_slope_tensor function (using no_slope_tensor is equivalent to linear_attn_func).
-    Args:
-        q: queries, shape (batch_size, num_heads, seq_len, dim_qk)
-        k: keys, shape (batch_size, num_heads, seq_len, dim_qk)
-        v: values, shape (batch_size, num_heads, seq_len, dim_v)
-        causal: whether to apply a causal mask
-        qk_scale: scale factor for queries and keys
-        depth: (optional) depth of the model, used to compute the slope tensor
-    """
-    # q = torch.randn((b, h, n, d), dtype=dtype, device=device).requires_grad_()
-    # k = torch.randn((b, h, n, d), dtype=dtype, device=device).requires_grad_()
-    # v = torch.randn((b, h, n, e), dtype=dtype, device=device).requires_grad_()
-    assert causal
-    h = q.shape[1]
-    seq_len = q.shape[2]
-    s = no_slope_tensor(h, q.device, q.dtype)
-    q_decay, k_decay = _get_decay(decay, seq_len)
-    output = lightning_attn_ops(q * q_decay, k * k_decay * qk_scale, v, s)
-    if normalize:
-        norm = torch.clamp_min(torch.einsum("nhld, nhld->nhl", q, k.cumsum(2) * qk_scale), 1e-6)
-        return output / norm.unsqueeze(-1)
-    else:
-        return output
-
-
 # @torch.jit.script
 def linear_attn_decay_func(q, k, v, causal: bool, qk_scale: float, depth: int = None, start: float = None, normalize: bool = False) -> torch.Tensor:
     h = q.shape[1]
@@ -135,7 +108,28 @@ def linear_attn_decay_func(q, k, v, causal: bool, qk_scale: float, depth: int = 
         return output
 
 
-@torch.jit.script
+def linearflash_attn_gla_func(q, k, v, causal: bool, qk_scale: float, decay: int = None, normalize: bool = False, recurrent_state: torch.tensor = None) -> torch.Tensor:
+    q = q.contiguous()
+    k = k.contiguous()
+    v = v.contiguous()
+    if decay is not None:
+        decay = decay.contiguous()
+    if recurrent_state is not None and q.shape[2] > 1:
+        output = fused_chunk_gla(q, k, v, -decay, scale=qk_scale, state=recurrent_state)
+    elif recurrent_state is not None and q.shape[2] == 1:
+        output = fused_recurrent_gla(q, k, v, -decay, scale=qk_scale, state=recurrent_state)
+    else:
+        output, _ = fused_chunk_gla(q, k, v, -decay, scale=qk_scale)
+
+    if normalize:
+        assert recurrent_state is None
+        norm = torch.clamp_min(torch.einsum("nhld, nhld->nhl", q, k.cumsum(2) * qk_scale), 1e-6)
+        return output / norm.unsqueeze(-1)
+    else:
+        return output
+
+
+# @torch.jit.script
 def linear_attn_dd_func(q, k, v, causal: bool, qk_scale: float, decay: torch.Tensor, normalize: bool=False) -> torch.Tensor:
     """
     This is the linear attention function.
@@ -149,21 +143,46 @@ def linear_attn_dd_func(q, k, v, causal: bool, qk_scale: float, decay: torch.Ten
         normalize: whether to normalize the output by the sum of the attention weights
     """
     # assert causal, "Only causal attention is supported"
-    seq_len = q.shape[2]
-    decay = decay.cumsum(-1) / 2
-    decay = decay.unsqueeze(-1) + decay.unsqueeze(-2).flip(-1)
+    batch, heads, seq_len, _ = q.shape
+    decay_vec = decay.cumsum(-1).clone()
     mask = torch.tril(torch.ones(size=(1, 1, seq_len, seq_len), device=q.device), diagonal=0) == 0
+    decay = torch.zeros((batch, heads, seq_len, seq_len), device=q.device, dtype=q.dtype)
+    indices = torch.arange(seq_len, device=q.device)
+    indices = indices.unsqueeze(-1) - indices.unsqueeze(-2) - 1
+    decay = decay_vec[:, :, indices].clone()
+    decay = decay.masked_fill(indices < 0, 0)
     decay = decay.masked_fill(mask, float("inf"))
     # decay = torch.exp2(decay.min(-1, keepdim=True).values.min(-2, keepdim=True).values - decay).to(v.dtype)
-    decay = torch.exp2(decay[..., 0:1, 0:1] - decay).to(v.dtype)
+    decay = torch.exp2(-decay).to(v.dtype)
     lin_attention = q @ (k.transpose(-2, -1) * qk_scale)
-    lin_attention = lin_attention.masked_fill(mask, float(0.0))
     output = (lin_attention * decay) @ v  # (B, nh, T, T) x (B, nh, T, hs) -> (B, nh, T, hs)
     # if normalize:
     #     norm = torch.clamp_min(torch.einsum("nhld, nhld->nhl", q, k.cumsum(2) * qk_scale), 1e-6)
     #     return output / norm.unsqueeze(-1)
     # else:
     return output
+
+
+def lightning_attn_dd_func(q, k, v, causal: bool, qk_scale: float, decay: torch.Tensor, normalize: bool=False) -> torch.Tensor:
+    """
+    This is the linear attention function.
+    Args:
+        q: queries, shape (batch_size, num_heads, seq_len, dim_qk)
+        k: keys, shape (batch_size, num_heads, seq_len, dim_qk)
+        v: values, shape (batch_size, num_heads, seq_len, dim_v)
+        causal: whether to apply a causal mask
+        qk_scale: scale factor for queries and keys
+        decay: decay factor for the attention weights
+        normalize: whether to normalize the output by the sum of the attention weights
+    """
+    # assert causal, "Only causal attention is supported"
+
+    output = lightning_attn_dd_func(q, k, v, causal, qk_scale, decay)
+    if normalize:
+        norm = torch.clamp_min(torch.einsum("nhld, nhld->nhl", q, k.cumsum(2) * qk_scale), 1e-6)
+        return output / norm.unsqueeze(-1)
+    else:
+        return output
 
 
 @torch.jit.script
