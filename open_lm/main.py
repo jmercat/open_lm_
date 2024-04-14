@@ -27,6 +27,7 @@ from torch.distributed.fsdp import (
     StateDictType,
     CPUOffload,
 )
+# from schedulefree import AdamWScheduleFree
 from torch.distributed.fsdp.wrap import transformer_auto_wrap_policy
 
 from open_lm.data import proc_token
@@ -625,6 +626,7 @@ def main(args):
                     else:
                         p.requires_grad = False
             print(f"Only training params with keywords: {args.only_train_keywords}")
+        # optimizer = AdamWScheduleFree(
         optimizer = optim.AdamW(
             [
                 {"params": no_decay_params, "weight_decay": 0.0},

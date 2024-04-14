@@ -57,6 +57,7 @@ def train_one_epoch(model, data, loss, epoch, step, optimizer, scaler, scheduler
     autocast = get_autocast(args.precision)
 
     model.train()
+    # optimizer.train()
 
     data["train"].set_epoch(epoch)  # set epoch in process safe manner via sampler or shared_epoch
     dataloader = data["train"].dataloader

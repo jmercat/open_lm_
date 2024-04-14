@@ -3,7 +3,7 @@ import torch
 from lightning_attn import lightning_attn_func as lightning_attn_ops
 from lightning_attn import linear_attn as linear_attn_decay_ops
 # from open_lm.attention.lightning_attn2_dd import lightning_attn_func_dd as lightning_attn_ops_dd
-# from fla.ops.gla import chunk_gla, fused_chunk_gla, fused_recurrent_gla
+from fla.ops.gla import chunk_gla, fused_chunk_gla, fused_recurrent_gla
 from typing import Tuple
 
 

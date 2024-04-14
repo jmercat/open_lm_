@@ -23,18 +23,16 @@ ENV SAGEMAKER_SUBMIT_DIRECTORY /opt/ml/code
 COPY requirements.txt /opt/ml/code/requirements.txt
 
 RUN pip install -r /opt/ml/code/requirements.txt
+
+RUN git clone https://github.com/openai/triton.git
+RUN cd triton/python/ && pip install -e .
+# RUN pip install git+https://github.com/NVIDIA/TransformerEngine.git
+
 RUN pip uninstall flash-attn -y
 RUN pip install flash-attn>=2.2
-# RUN pip install pip install triton==2.0.0
-RUN pip install triton-nightly==2.1.0.dev20230728172942 --index-url https://aiinfra.pkgs.visualstudio.com/PublicPackages/_packaging/Triton-Nightly/pypi/simple/
-
-RUN git clone https://github.com/OpenNLPLab/lightning-attention.git
-RUN cd lightning-attention && pip install -e .
-
-RUN pip install mamba-ssm
 ENV NCCL_DEBUG=info
 
-# RUN rm /opt/ml/code/setup.py
+# RUN rm /opt/ml/code/setup.pyw
 COPY . /opt/ml/code/
 # # Prevent sagemaker from installing requirements again.
 RUN rm -f /opt/ml/code/requirements.txt

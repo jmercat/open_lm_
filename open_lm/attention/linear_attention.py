@@ -36,9 +36,13 @@ class LinearAttn(nn.Module):
             self.out_gate = nn.Linear(gate_input_dim, args.dim, bias=gate_use_bias)
             self.gate_act = nn.Sigmoid()
         
-        self.use_dd = args.attn_params.name in ["linear_dd_attn", "lightning_dd_attn"]
+        self.use_dd = args.attn_params.name in ["linear_dd_attn", "lightning_dd_attn", "linear_gla_attn"]
+        self.is_gla = "gla" in args.attn_params.name
         if self.use_dd:
-            self.dynamic_decay = nn.Linear(args.dim, self.n_heads, bias=True)
+            output_dim = self.n_heads * self.qk_head_dim if self.is_gla else self.n_heads
+            self.dynamic_decay = nn.Linear(args.dim, output_dim, bias=True)
+            self.dd_activation = lambda x: -F.logsigmoid(x)
+            # self.dd_activation = nn.Softplus()
             
         args2 = Params(
             dim=int(self.qk_head_dim * self.n_heads * projection_factor),
@@ -235,7 +239,9 @@ class LinearAttn(nn.Module):
         queries, keys, vals = self._get_qkv(x)
          
         if self.use_dd:
-            dd = torch.sigmoid(self.dynamic_decay(x))
+            dd = self.dd_activation(self.dynamic_decay(x))
+            if self.is_gla:
+                dd = dd.reshape(x.shape[0], x.shape[1], self.n_heads, self.qk_head_dim)
             dd = dd.transpose(1, 2)
             output = self.linear_attn_fn(queries, keys, vals, causal, self.qk_scale, decay=dd)
         else:
