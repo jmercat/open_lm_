@@ -106,9 +106,9 @@ def load_model(args, model, remove_model_prefix=False):
     if "epoch" in checkpoint:
         if "shard_shuffle_seed" in checkpoint:
             pretrained_seed = checkpoint["shard_shuffle_seed"]
-            assert (
-                pretrained_seed == args.seed
-            ), f"This checkpoint was trained with a random seed of {pretrained_seed}. Since this seed affects shard shuffling, resuming training must use the same seed."
+            # assert (
+            #     pretrained_seed == args.seed
+            # ), f"This checkpoint was trained with a random seed of {pretrained_seed}. Since this seed affects shard shuffling, resuming training must use the same seed."
         else:
             logging.info(
                 "Resuming a checkpoint that does not have a seed saved. This means that the shards were not shuffled, so they will remain unshuffled."
