@@ -40,8 +40,9 @@ class Block(nn.Module):
         self.attn_name = args.attn_params.name
         if self.attn_name in ["xformers_attn", "torch_attn", "custom_attn"]:
             self.attention = CustomAttn(layer_id, args)
-        elif "linear" in self.attn_name or "lightning" in self.attn_name or "taylor" in self.attn_name:
+        elif "linear" in self.attn_name or "lightning" in self.attn_name or "taylor" in self.attn_name or "associative" in self.attn_name:
             self.attention = LinearAttn(layer_id, args)
+
         if args.ffn_type == "swiglu":
             # this follows llama / lit llama -- go to multiple of 256
             self.intermediate_size = args.intermediate_dim_mlp

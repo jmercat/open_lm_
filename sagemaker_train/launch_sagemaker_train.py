@@ -83,6 +83,7 @@ def main():
     parser.add_argument("--build-type", choices=["full", "update"], help="Build image from scratch")
     parser.add_argument("--local", action="store_true")
     parser.add_argument("--user", required=True, help="User name")
+    parser.add_argument("--user-email", required=True, help="User email")
     parser.add_argument("--cfg-path", required=True, help="Launch config")
 
     # AWS profile args
@@ -206,6 +207,14 @@ def main_after_setup_move(args):
         # environment={"TORCH_DISTRIBUTED_DEBUG": "DETAIL", "TORCH_CPP_LOG_LEVEL": "INFO"},
         keep_alive_period_in_seconds=30 * 60 if not args.spot_instance else None,  # 30 minutes
         environment={"SM_USE_RESERVED_CAPACITY": "1"},
+        tags=[{"Key": "tri.project",
+               "Value": args.user
+              },
+              {
+                "Key": "tri.owner.email",
+                "Value": args.user_email,
+              },
+            ],
     )
 
     estimator.fit()

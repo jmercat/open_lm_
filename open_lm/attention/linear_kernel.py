@@ -3,19 +3,11 @@ import torch
 from lightning_attn import lightning_attn_func as lightning_attn_ops
 from lightning_attn import linear_attn as linear_attn_decay_ops
 # from open_lm.attention.lightning_attn2_dd import lightning_attn_func_dd as lightning_attn_ops_dd
-from fla.ops.gla import chunk_gla, fused_chunk_gla, fused_recurrent_gla
+# from fla.ops.gla import chunk_gla, fused_chunk_gla, fused_recurrent_gla
 from typing import Tuple
 
 
 MASK = torch.tril(torch.ones(1, 1, 1024, 1024, requires_grad=False), diagonal=0) == 0
-
-
-def no_slope_tensor(n_attention_heads: int, device: torch.device, dtype: torch.dtype):
-    # h, 1, 1
-    slopes = torch.zeros(n_attention_heads, 1, 1, device=device, dtype=dtype)
-
-    return slopes
-
 
 def no_slope_tensor(n_attention_heads: int, device: torch.device, dtype: torch.dtype):
     # h, 1, 1
@@ -79,6 +71,43 @@ def lightning_attn_func(q, k, v, causal: bool, qk_scale: float, depth: int = Non
     else:
         s = no_slope_tensor(h, q.device, q.dtype)
     output = lightning_attn_ops(q, k * qk_scale, v, s)
+    if normalize:
+        norm = torch.clamp_min(torch.einsum("nhld, nhld->nhl", q, k.cumsum(2) * qk_scale), 1e-6)
+        return output / norm.unsqueeze(-1)
+    else:
+        return output
+    
+    
+def associative_attn_func(q, k, v, causal: bool, qk_scale: float, depth: int = None, start: float = None, use_decay: bool = True, normalize: bool = False) -> torch.Tensor:
+    """
+    This is the lightning attention function, which is a kernel linear approximation of the softmax function 
+    Almost the same as linear_attn_func but using the triton kernel from lightning_attn and a decaying factor (from RetNet paper https://arxiv.org/pdf/2307.08621.pdf)
+    as defined by the depth_slope_tensor function (using no_slope_tensor is equivalent to linear_attn_func).
+    Args:
+        q: queries, shape (batch_size, num_heads, seq_len, dim_qk)
+        k: keys, shape (batch_size, num_heads, seq_len, dim_qk)
+        v: values, shape (batch_size, num_heads, seq_len, dim_v)
+        causal: whether to apply a causal mask
+        qk_scale: scale factor for queries and keys
+        depth: (optional) depth of the model, used to compute the slope tensor
+    """
+    # q = torch.randn((b, h, n, d), dtype=dtype, device=device).requires_grad_()
+    # k = torch.randn((b, h, n, d), dtype=dtype, device=device).requires_grad_()
+    # v = torch.randn((b, h, n, e), dtype=dtype, device=device).requires_grad_()
+    assert causal
+    h = q.shape[1]
+    if use_decay:
+        s = depth_slope_tensor(h, depth, start, q.device, torch.float32)
+    else:
+        s = no_slope_tensor(h, q.device, q.dtype)
+    
+    # normalize k
+    k = k / torch.norm(k, dim=-1, keepdim=True)
+    delta_rule = lightning_attn_ops(k.clone(), k.contiguous() * qk_scale, v, s)
+    update_v = v.clone()
+    update_v[:, :, 1:] = v[:, :, 1:] - delta_rule[:, :, :-1]
+    update_v = update_v.contiguous()
+    output = lightning_attn_ops(q.contiguous(), k.contiguous() * qk_scale, update_v, s)
     if normalize:
         norm = torch.clamp_min(torch.einsum("nhld, nhld->nhl", q, k.cumsum(2) * qk_scale), 1e-6)
         return output / norm.unsqueeze(-1)

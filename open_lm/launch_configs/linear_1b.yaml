@@ -1,4 +1,4 @@
-accum-freq: 2
+accum-freq: 8
 beta1: 0.9
 beta2: 0.95
 data-key: "json.gz"
@@ -11,8 +11,8 @@ fsdp-limit-all-gathers: True
 grad-checkpointing: False
 grad-clip-norm: 1
 log-every-n-steps: 20
-model: "linear_1b"
-name: "linear_1b_10b_from_100b_qknorm"
+model: "linear_1b_associative"
+name: "linear_1b_10b_associative_test"
 precision: "amp_bfloat16"
 report-to: "wandb"
 seed: 124
@@ -22,7 +22,6 @@ wandb-project-name: "lm1"
 workers: 4
 logs: /opt/ml/checkpoints/
 remote-sync: s3://tri-ml-datasets/openlm/tri/checkpoints/
-qk-norm: True
 # only-train-keywords: "totrain"
 
 global-batch-size: 1024
@@ -36,6 +35,6 @@ z-loss-coefficient: 1.e-4
 # pretrained: s3://tri-ml-datasets/openlm/tri/checkpoints/linear_1b_trainonly_/checkpoints/epoch_7.pt
 # # Fine-tuned for qk-norm on 10b tokens, getting 60.81 on HellaSwag instead of 61.41
 # pretrained: s3://tri-ml-datasets/openlm/tri/checkpoints/openlm_1b_finetune_qknorm/checkpoints/epoch_4.pt
-pretrained: s3://tri-ml-datasets/openlm/tri/checkpoints/openlm_1b_100b_scratch/checkpoints/epoch_63.pt
-# pretrained: s3://tri-ml-sandbox-16011-us-east-1-datasets/sagemaker/achal.dave/openlm/achal-dave-openlm_2023-11-06-01-47-32-369/checkpoint/1b_1600b/checkpoints/epoch_64.pt
+# pretrained: s3://tri-ml-datasets/openlm/tri/checkpoints/openlm_1b_100b_scratch/checkpoints/epoch_63.pt
+pretrained: s3://tri-ml-sandbox-16011-us-east-1-datasets/sagemaker/achal.dave/openlm/achal-dave-openlm_2023-11-06-01-47-32-369/checkpoint/1b_1600b/checkpoints/epoch_64.pt
 load-not-strict: True

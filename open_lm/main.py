@@ -51,7 +51,7 @@ from open_lm.data import get_data, get_wds_dataset
 from open_lm.distributed import is_master, init_distributed_device, broadcast_object
 from open_lm.logger import setup_logging
 from open_lm.params import parse_args, create_params
-from open_lm.scheduler import cosine_lr
+from open_lm.scheduler import cosine_lr, const_lr
 from open_lm.train import train_one_epoch
 from open_lm.evaluate import evaluate_loop
 from open_lm.file_utils import (
@@ -676,13 +676,20 @@ def main(args):
         else:
             total_steps = (data["train"].dataloader.num_batches) * args.epochs
 
-        scheduler = cosine_lr(
+        # scheduler = cosine_lr(
+        #     optimizer,
+        #     args.lr,
+        #     args.warmup,
+        #     total_steps,
+        #     args.lr_cooldown_end,
+        #     args.force_min_lr,
+        # )
+        
+        scheduler = const_lr(
             optimizer,
             args.lr,
             args.warmup,
-            total_steps,
-            args.lr_cooldown_end,
-            args.force_min_lr,
+            total_steps
         )
 
     # determine if this worker should save logs and checkpoints. only do so if it is rank == 0

@@ -9,7 +9,8 @@ from open_lm.attention.linear_kernel import (
     linear_attn_func, linear_quadratic_attn_func,
     lightning_attn_func, linear_attn_decay_func, depth_slope_tensor,
     linear_taylor_attn_func, lightning_taylor_attn_func, lightning_quadratic_attn_func,
-    linear_attn_dd_func, lightning_attn_dd_func, linearflash_attn_gla_func
+    linear_attn_dd_func, lightning_attn_dd_func, linearflash_attn_gla_func,
+    associative_attn_func
 )
 from open_lm.attention.triton_linear_kernel import triton_linear_attn_func
 from open_lm.attention import ATTN_ACTIVATIONS, ATTN_SEQ_SCALARS
@@ -43,6 +44,21 @@ def get_linear_attn_func(args, projection_factor=1.0, depth: int = None, start: 
             partial(do_forward_chunk_linear_decay, depth=depth, start=start),
             partial(do_forward_recurrent, use_decay=True, depth=depth, start=start)
         )
+    elif args.attn_params.name == "associative_attn":
+        assert not normalize
+        return (
+            partial(associative_attn_func, use_decay=True, depth=depth, start=start),
+            None,
+            partial(do_forward_recurrent_associative, use_decay=False, depth=depth, start=start)
+        )
+    elif args.attn_params.name == "associative_attn_no_decay":
+        assert not normalize
+        return (
+            partial(associative_attn_func, use_decay=False, depth=depth, start=start),
+            None,
+            partial(do_forward_recurrent_associative, use_decay=False, depth=depth, start=start)
+        )
+            
     elif args.attn_params.name == "lightning_attn_no_decay":
         if normalize:
             return (
@@ -206,7 +222,20 @@ def do_forward_recurrent(queries, keys, vals, s, use_decay=False, qk_scale=1, de
         gamma = torch.exp(- slope).reshape(1, queries.shape[1], 1, 1)
     else:
         gamma = 1.0
-    s_n = s + (keys.transpose(-1, -2)*qk_scale) @ vals
+    s_n = s + (keys.transpose(-1, -2) * qk_scale) @ vals
+    output = queries @ s_n
+    return output, gamma * s_n
+
+# @torch.jit.script
+def do_forward_recurrent_associative(queries, keys, vals, s, use_decay=False, qk_scale=1, depth=None, start=None) -> Tuple[torch.Tensor, torch.Tensor]:
+    if use_decay:
+        slope = depth_slope_tensor(queries.shape[1], depth, start, queries.device, queries.dtype)
+        gamma = torch.exp(- slope).reshape(1, queries.shape[1], 1, 1)
+    else:
+        gamma = 1.0
+    keys = keys / torch.norm(keys, dim=-1, keepdim=True)
+    delta_rule = keys.transpose(-1, -2) @ s
+    s_n = s + (keys.transpose(-1, -2) * qk_scale) @ (vals - delta_rule)
     output = queries @ s_n
     return output, gamma * s_n
 

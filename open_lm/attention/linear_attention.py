@@ -160,7 +160,7 @@ class LinearAttn(nn.Module):
 
         if self.qk_norm_type == "after":
             queries = self._totrain_q_norm(queries.view(batchsize, seqlen, self.n_heads * int(self.qk_head_dim * self.projection_factor))).view(batchsize, seqlen, self.n_heads, int(self.qk_head_dim * self.projection_factor))
-            keys = self._totrain_k_norm(keys.view(batchsize, seqlen, self.n_heads * int(self.qk_head_dim * self.projection_factor))).view(batchsize, seqlen, self.n_heads, int(self.qk_head_dim * self.projection_factor))
+            keys = self._totrain_k_norm(keys.reshape(batchsize, seqlen, self.n_heads * int(self.qk_head_dim * self.projection_factor))).view(batchsize, seqlen, self.n_heads, int(self.qk_head_dim * self.projection_factor))
 
         queries, keys, vals = self.pos_embed(
             queries,
