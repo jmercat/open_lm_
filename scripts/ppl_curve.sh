@@ -1,7 +1,7 @@
 # TORCH_DISTRIBUTED_DEBUG="DETAIL" torchrun --nproc-per-node 3 -m scripts/ppl_eval.py \
 CUDA_VISIBLE_DEVICE=1 CUDA_LAUNCH_BLOCKING=1 python scripts/ppl_eval.py \
- --model linear_11m \
- --dataset-manifest s3://tri-ml-datasets/openlm/dcnlp/datasets/rpj_lmdata_do_sample_weight_fix_try2/manifest.jsonl \
+ --model mistral_7b \
+ --dataset-manifest s3://tri-ml-datasets/openlm/dcnlp/datasets/rw_original_mistral/manifest.jsonl \
  --train-num-samples 1_000_000 \
  --precision "amp_bfloat16" \
  --fsdp-amp \
@@ -26,7 +26,7 @@ CUDA_VISIBLE_DEVICE=1 CUDA_LAUNCH_BLOCKING=1 python scripts/ppl_eval.py \
  --load-not-strict \
  --pretrained checkpoints/mistral_supra.pt \
 
- 
+
 
  
 
