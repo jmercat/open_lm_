@@ -93,6 +93,13 @@ def add_model_args(parser):
         help="Depth of the decay function. This might be overridden by the model config.",
     )
     parser.add_argument(
+        "--kernel-activation",
+        type=str,
+        default="relu",
+        choices=["relu", "gelu", "none", "one_plus_elu"],
+        help="Activation function for the kernel in linear attention. This might be overridden by the model config.",
+    )
+    parser.add_argument(
         "--decay-start",
         type=float,
         default=None,
@@ -975,6 +982,7 @@ class Params:
     rotary_base_frequency: int = 10000
     no_linear_embed: bool = False
     no_linear_groupnorm: bool = False
+    kernel_activation: str = "relu"
     decay_depth: int = 6
     decay_start: float = None
 
@@ -1074,4 +1082,5 @@ def create_params(args):
             no_linear_groupnorm=args.no_linear_groupnorm,
             decay_depth=cfg.get("decay_depth", args.decay_depth),
             decay_start=cfg.get("decay_start", args.decay_start),
+            kernel_activation=cfg.get("kernel_activation", args.kernel_activation),
         )

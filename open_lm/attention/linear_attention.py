@@ -11,6 +11,19 @@ from open_lm.attention.utils import get_linear_attn_func
 from open_lm.attention.utils import BiasLayer
 from open_lm.norms import get_norm_class
 
+def get_kernel_activation(name):
+    if name == "relu":
+        return F.relu
+    elif name == "gelu":
+        return F.gelu
+    elif name == "none":
+        return lambda x: x
+    elif name == "one_plus_elu":
+        return lambda x: 1.0 + F.elu(x)
+    else:
+        raise ValueError(f"Invalid kernel activation function: {name}")
+
+
 class LinearAttn(nn.Module):
     def __init__(self, layer_id, args: Params, projection_factor=1.0):
         super().__init__()
@@ -21,7 +34,8 @@ class LinearAttn(nn.Module):
         self.linear_embed = not args.no_linear_embed
         self.qk_in_head_dim = args.qk_head_dim
         self.v_head_dim = args.v_head_dim
-      
+        self.kernel_activation = get_kernel_activation(args.kernel_activation)
+
         if self.linear_embed:
             self.qk_in_head_dim = args.dim // args.n_heads
             self.in_proj = nn.Linear(args.dim, (args.n_heads * self.qk_in_head_dim + self.n_heads_kv * self.qk_in_head_dim + self.n_heads_kv * self.v_head_dim), bias=False)
@@ -32,10 +46,11 @@ class LinearAttn(nn.Module):
         self.out_proj = nn.Linear(args.n_heads * self.v_head_dim, args.dim, bias=False)
         gate_use_bias = True if args.gate_type in ["v2", "v3", "v4"] else False
         gate_input_dim = self.v_head_dim * self.n_heads + args.dim if args.gate_type == "v4" else args.dim
+
         if args.gate_type != "none":
             self.out_gate = nn.Linear(gate_input_dim, args.dim, bias=gate_use_bias)
             self.gate_act = nn.Sigmoid()
-        
+
         self.use_dd = args.attn_params.name in ["linear_dd_attn", "lightning_dd_attn", "linear_gla_attn"]
         self.is_gla = "gla" in args.attn_params.name
         if self.use_dd:
@@ -146,14 +161,14 @@ class LinearAttn(nn.Module):
             keys = self._totrain_k_norm(keys)
 
         if self.linear_embed:
-            queries = F.relu(self._totrain_embed(queries.view(batchsize, seqlen, self.n_heads * self.qk_in_head_dim))).view(batchsize, seqlen, self.n_heads, int(self.qk_head_dim * self.projection_factor))
+            queries = self.kernel_activation(self._totrain_embed(queries.view(batchsize, seqlen, self.n_heads * self.qk_in_head_dim))).view(batchsize, seqlen, self.n_heads, int(self.qk_head_dim * self.projection_factor))
             if self.n_heads != self.n_heads_kv:
-                keys = F.relu(self._totrain_embed_kv(keys.view(batchsize, seqlen, self.n_heads_kv * self.qk_in_head_dim))).view(batchsize, seqlen, self.n_heads_kv, int(self.qk_head_dim * self.projection_factor))
+                keys = self.kernel_activation(self._totrain_embed_kv(keys.view(batchsize, seqlen, self.n_heads_kv * self.qk_in_head_dim))).view(batchsize, seqlen, self.n_heads_kv, int(self.qk_head_dim * self.projection_factor))
             else:
-                keys = F.relu(self._totrain_embed(keys.view(batchsize, seqlen, self.n_heads_kv * self.qk_in_head_dim))).view(batchsize, seqlen, self.n_heads_kv, int(self.qk_head_dim * self.projection_factor))
+                keys = self.kernel_activation(self._totrain_embed(keys.view(batchsize, seqlen, self.n_heads_kv * self.qk_in_head_dim))).view(batchsize, seqlen, self.n_heads_kv, int(self.qk_head_dim * self.projection_factor))
         else:
-            queries = queries.view(batchsize, seqlen, self.n_heads, self.qk_head_dim)
-            keys = keys.view(batchsize, seqlen, self.n_heads_kv, self.qk_head_dim)
+            queries = self.kernel_activation(queries.view(batchsize, seqlen, self.n_heads, self.qk_head_dim))
+            keys = self.kernel_activation(keys.view(batchsize, seqlen, self.n_heads_kv, self.qk_head_dim))
 
         keys = self.repeat_kv(keys, n_rep=self.n_heads // self.n_heads_kv)
         vals = self.repeat_kv(vals, n_rep=self.n_heads // self.n_heads_kv)

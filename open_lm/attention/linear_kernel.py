@@ -3,7 +3,8 @@ import torch
 from lightning_attn import lightning_attn_func as lightning_attn_ops
 from lightning_attn import linear_attn as linear_attn_decay_ops
 # from open_lm.attention.lightning_attn2_dd import lightning_attn_func_dd as lightning_attn_ops_dd
-# from fla.ops.gla import chunk_gla, fused_chunk_gla, fused_recurrent_gla
+from fla.ops.gla import chunk_gla, fused_chunk_gla, fused_recurrent_gla
+# from fla.ops.retention import parallel_retention as linear_attn_decay_ops
 from typing import Tuple
 
 
@@ -47,6 +48,7 @@ def depth_slope_tensor(n_attention_heads: int, depth: int, start: float, device:
             n_attention_heads, 1,
         )
     return slopes
+ 
 
 def lightning_attn_func(q, k, v, causal: bool, qk_scale: float, depth: int = None, start: float = None, use_decay: bool = True, normalize: bool = False) -> torch.Tensor:
     """
@@ -76,8 +78,8 @@ def lightning_attn_func(q, k, v, causal: bool, qk_scale: float, depth: int = Non
         return output / norm.unsqueeze(-1)
     else:
         return output
-    
-    
+
+
 def associative_attn_func(q, k, v, causal: bool, qk_scale: float, depth: int = None, start: float = None, use_decay: bool = True, normalize: bool = False) -> torch.Tensor:
     """
     This is the lightning attention function, which is a kernel linear approximation of the softmax function 
@@ -102,12 +104,13 @@ def associative_attn_func(q, k, v, causal: bool, qk_scale: float, depth: int = N
         s = no_slope_tensor(h, q.device, q.dtype)
     
     # normalize k
-    k = k / torch.norm(k, dim=-1, keepdim=True)
-    delta_rule = lightning_attn_ops(k.clone(), k.contiguous() * qk_scale, v, s)
+    eps = 1e-8
+    k = k / (torch.norm(k, dim=-1, keepdim=True) + eps)
+    delta_rule = lightning_attn_ops(k.clone(), k * qk_scale, v, s)
     update_v = v.clone()
     update_v[:, :, 1:] = v[:, :, 1:] - delta_rule[:, :, :-1]
-    update_v = update_v.contiguous()
-    output = lightning_attn_ops(q.contiguous(), k.contiguous() * qk_scale, update_v, s)
+    update_v = update_v
+    output = lightning_attn_ops(q.contiguous(), k * qk_scale, update_v, s)
     if normalize:
         norm = torch.clamp_min(torch.einsum("nhld, nhld->nhl", q, k.cumsum(2) * qk_scale), 1e-6)
         return output / norm.unsqueeze(-1)

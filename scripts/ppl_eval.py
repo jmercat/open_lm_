@@ -30,7 +30,7 @@ try:
 except ImportError:
     wandb = None
 
-from open_lm.model import create_model
+from open_lm.model import create_model, create_params
 
 
 import torch.distributed as dist
@@ -52,7 +52,7 @@ from open_lm.utils.transformers.hf_wrapper import create_wrapped_hf_model
 from open_lm.data import get_data, get_wds_dataset
 from open_lm.distributed import is_master, init_distributed_device, broadcast_object
 from open_lm.logger import setup_logging
-from open_lm.params import parse_args, create_params
+from open_lm.params import parse_args
 from open_lm.evaluate import evaluate_loop
 from open_lm.file_utils import (
     start_sync_process,
@@ -186,7 +186,8 @@ def eval_one_epoch(model, data, loss, epoch, step, total_steps, args, tb_writer=
             shape = targets.shape
             entropy = torch.nn.functional.cross_entropy(out.reshape(-1, args.vocab_size), targets.reshape(-1), reduction='none')
             entropy = entropy.reshape(shape)
-            ppl = torch.exp(entropy.mean(0))
+            # Should be exp of that but usually loss is reported 
+            ppl = entropy.sum(0)
             ppl_curve.append(ppl.cpu().numpy())
             total_loss = total_lm_loss
             if args.moe_freq > 0:
@@ -208,7 +209,6 @@ def eval_one_epoch(model, data, loss, epoch, step, total_steps, args, tb_writer=
             i % args.log_every_n_steps == 0 or i == step_per_epoch - 1 or step == total_steps - 1
         ):
             batch_size = len(inputs)
-            num_samples = batch_count * batch_size * args.world_size
             samples_per_epoch = dataloader.num_samples
             percent_complete = 100.0 * i / step_per_epoch
 
@@ -263,13 +263,13 @@ def eval_one_epoch(model, data, loss, epoch, step, total_steps, args, tb_writer=
                 # in this case we would like to free resources and prevent other issues
                 # e.g., saving checkpoints and optmization states that may lead to skipped
                 # training on restarts.
-                return ppl_curve, step
+                return [p/num_samples for p in ppl_curve], step
         
 
     # end for
     if tb_writer is not None:
         tb_writer.flush()
-    return ppl_curve, step
+    return [p/num_samples for p in ppl_curve], step
 
 
 
@@ -454,19 +454,6 @@ def main(args):
         args.val_num_samples //= args.seq_len
 
     random_seed(args.seed, args.rank)
-    
-    if args.only_train_keywords is not None:
-        print(f"Only training params with keywords: {args.only_train_keywords}")
-        for name, p in model.named_parameters():
-            if p.requires_grad:
-                if any(keyword in name for keyword in args.only_train_keywords):
-                    print(f"Training param: {name}")
-                    print(f"because it contains one of the keywords: {args.only_train_keywords}")
-                    keyword = next(keyword for keyword in args.only_train_keywords if keyword in name)
-                    print(f"That keyword is: {keyword}")
-                    p.requires_grad = True
-                else:
-                    p.requires_grad = False
 
     if args.distributed:
         if args.fsdp:
@@ -813,7 +800,7 @@ def main(args):
 if __name__ == "__main__":
     ppl_curve = main(sys.argv[1:])
     ppl_curve = np.array(ppl_curve)
-    ppl_curve = ppl_curve.mean(0)
+    ppl_curve = ppl_curve.sum(0)
 
     #find index of "--model" in sys.argv
     model_index = sys.argv.index("--model")
@@ -821,11 +808,13 @@ if __name__ == "__main__":
     model_name = sys.argv[model_index + 1].split("/")[-1]
 
     # Save the ppl curve
-    with open(f"ppl_curve_{model_name}.json", "w") as f:
+    with open(f"ppl_curve_{model_name}_c4.json", "w") as f:
         json.dump(ppl_curve.tolist(), f)
     print("Done!")
     # Plot the curve
     import matplotlib.pyplot as plt
     plt.plot(ppl_curve)
-    plt.savefig("ppl_curve.png")
+    plt.xlabel("Sequence Length")
+    plt.ylabel("Entropy")
+    plt.savefig(f"ppl_curve_{model_name}_c4.png")
     plt.show()

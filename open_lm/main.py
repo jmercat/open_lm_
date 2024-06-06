@@ -676,21 +676,21 @@ def main(args):
         else:
             total_steps = (data["train"].dataloader.num_batches) * args.epochs
 
-        # scheduler = cosine_lr(
-        #     optimizer,
-        #     args.lr,
-        #     args.warmup,
-        #     total_steps,
-        #     args.lr_cooldown_end,
-        #     args.force_min_lr,
-        # )
-        
-        scheduler = const_lr(
+        scheduler = cosine_lr(
             optimizer,
             args.lr,
             args.warmup,
-            total_steps
+            total_steps,
+            args.lr_cooldown_end,
+            args.force_min_lr,
         )
+        
+        # scheduler = const_lr(
+        #     optimizer,
+        #     args.lr,
+        #     args.warmup,
+        #     total_steps
+        # )
 
     # determine if this worker should save logs and checkpoints. only do so if it is rank == 0
     args.save_logs = args.logs and args.logs.lower() != "none" and is_master(args)

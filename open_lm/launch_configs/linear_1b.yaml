@@ -1,4 +1,4 @@
-accum-freq: 8
+accum-freq: 16
 beta1: 0.9
 beta2: 0.95
 data-key: "json.gz"
@@ -11,8 +11,8 @@ fsdp-limit-all-gathers: True
 grad-checkpointing: False
 grad-clip-norm: 1
 log-every-n-steps: 20
-model: "linear_1b_associative"
-name: "linear_1b_10b_associative_test"
+model: "linear_1b"
+name: "linear_1b_10b_no_qknorm"
 precision: "amp_bfloat16"
 report-to: "wandb"
 seed: 124

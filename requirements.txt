@@ -1,4 +1,4 @@
-torch
+torch<=2.1.1
 xformers
 tiktoken
 wandb
@@ -28,7 +28,7 @@ ipython
 tensorboard
 mamba-ssm
 schedulefree
-git+https://github.com/NVIDIA/TransformerEngine.git
+# git+https://github.com/NVIDIA/TransformerEngine.git
 git+https://github.com/OpenNLPLab/lightning-attention.git
 git+https://github.com/TRI-ML/lm-evaluation-harness@no_kv_cache
-git+https://github.com/sustcsonglin/flash-linear-attention
+# git+https://github.com/sustcsonglin/flash-linear-attention
