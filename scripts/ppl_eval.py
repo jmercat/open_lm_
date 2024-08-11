@@ -30,7 +30,7 @@ try:
 except ImportError:
     wandb = None
 
-from open_lm.model import create_model, create_params
+from open_lm.model import create_model, create_params, Mamba
 
 
 import torch.distributed as dist
@@ -45,7 +45,7 @@ from torch.distributed.fsdp import (
     CPUOffload,
 )
 from open_lm.losses import CrossEntropyLossWithZLoss
-from open_lm.model import Block
+from open_lm.model import Block, Transformer
 from torch.distributed.fsdp.wrap import transformer_auto_wrap_policy
 
 from open_lm.utils.transformers.hf_wrapper import create_wrapped_hf_model
@@ -91,7 +91,7 @@ LATEST_CHECKPOINT_NAME = "epoch_latest.pt"
 
 
 @torch.no_grad()
-def eval_one_epoch(model, data, loss, epoch, step, total_steps, args, tb_writer=None):
+def eval_one_epoch(model, data, loss, epoch, step, total_steps, args, desired_batch_size, tb_writer=None):
     """Trains model for one epoch on the provided data.
 
     Returns:
@@ -126,22 +126,6 @@ def eval_one_epoch(model, data, loss, epoch, step, total_steps, args, tb_writer=
 
     data_iterator = iter(dataloader)
 
-    if args.moe_freq > 0:
-        # these MoEArgs are necessary for logging load balancing.
-        moe_args = MoEArgs(
-            hidden_size=model.dim,
-            ffn_hidden_size=model.dim * 4,
-            moe_num_experts=args.moe_num_experts,
-            num_layers=model.n_layers // 2,
-            moe_expert_model_parallelism=True,
-            moe_top_k=args.moe_top_k,
-            device=torch.cuda.current_device(),
-            moe_capacity_factor=args.moe_capacity_factor,
-            moe_loss_weight=args.moe_loss_weight,
-            fp16=False,
-            bf16=False,
-        )
-
     num_samples = 0
     for i in itertools.count():
         if step >= total_steps:
@@ -168,16 +152,21 @@ def eval_one_epoch(model, data, loss, epoch, step, total_steps, args, tb_writer=
         texts = torch.LongTensor(texts).to(device)
         select_long = (texts[:, :-1] != eos_token_id).all(dim=1)
         texts = texts[select_long]
-        if texts.size(0) == 0:
-            continue
+        texts = texts[:desired_batch_size].contiguous()
 
-        num_samples += texts.size(0)
+        if texts.size(0) < desired_batch_size:
+            continue
 
         data_time_m.update(time.time() - end)
 
         with autocast():
             inputs, targets = sample_chunk(texts, args)
-            out, _, _ = model(inputs)
+            if isinstance(model, Transformer) or isinstance(model, Mamba):
+                out, _, _ = model(inputs)
+            else:
+                out, _ = model(inputs)
+
+            num_samples += (targets != -100).sum(0)
 
             if args.log_logit_mean:
                 logit_m.update(torch.mean(out).item())
@@ -188,12 +177,8 @@ def eval_one_epoch(model, data, loss, epoch, step, total_steps, args, tb_writer=
             entropy = entropy.reshape(shape)
             # Should be exp of that but usually loss is reported 
             ppl = entropy.sum(0)
-            ppl_curve.append(ppl.cpu().numpy())
+            ppl_curve.append(ppl.float().cpu().numpy())
             total_loss = total_lm_loss
-            if args.moe_freq > 0:
-                total_load_balancing_loss = batched_load_balancing_loss(moe_args)
-                clear_load_balancing_loss()
-                total_loss += total_load_balancing_loss
 
         batch_time_m.update(time.time() - end)
         end = time.time()
@@ -226,7 +211,7 @@ def eval_one_epoch(model, data, loss, epoch, step, total_steps, args, tb_writer=
             loss_str = f"Loss: {losses_m.avg:.3f}"
             loss_str += f" LB-Loss: {load_balancing_losses_m.avg:.3f}" if args.moe_freq > 0 else ""
             logging.info(
-                f"Train Epoch: {epoch} [{num_samples:>{sample_digits}}/{samples_per_epoch} ({percent_complete:.0f}%)] "
+                f"Train Epoch: {epoch} [{num_samples[0]:>{sample_digits}}/{samples_per_epoch} ({percent_complete:.0f}%)] "
                 f"{loss_str} "
                 f"Data (t): {data_time_m.avg:.3f} "
                 f"Batch (t): {batch_time_m.avg:.3f}, {samples_per_second:#g}/s, {samples_per_second_per_gpu:#g}/s/gpu "
@@ -240,7 +225,7 @@ def eval_one_epoch(model, data, loss, epoch, step, total_steps, args, tb_writer=
                 "batch_time": batch_time_m.val,
                 "samples_per_second": samples_per_second,
                 "samples_per_second_per_gpu": samples_per_second_per_gpu,
-                "tokens": (step + 1) * args.global_batch_size * args.seq_len,
+                "tokens": (step + 1) * desired_batch_size * args.seq_len,
             }
 
             if args.log_logit_mean:
@@ -263,18 +248,21 @@ def eval_one_epoch(model, data, loss, epoch, step, total_steps, args, tb_writer=
                 # in this case we would like to free resources and prevent other issues
                 # e.g., saving checkpoints and optmization states that may lead to skipped
                 # training on restarts.
-                return [p/num_samples for p in ppl_curve], step
+                return ppl_curve, step, num_samples
         
 
     # end for
     if tb_writer is not None:
         tb_writer.flush()
-    return [p/num_samples for p in ppl_curve], step
+    return ppl_curve, step, num_samples
 
 
 
 def main(args):
     args = parse_args(args)
+
+    desired_batch_size = args.global_batch_size
+    args.global_batch_size = desired_batch_size * 10
 
     requires_training = args.train_data or args.dataset_type == "synthetic" or args.dataset_manifest is not None
 
@@ -436,7 +424,7 @@ def main(args):
 
     model = None
     if args.hf_model is not None:
-        model = create_wrapped_hf_model(args)
+        model = create_wrapped_hf_model(args).to(device=device)
     else:
         # Optional: Use meta device
         with torch.device("meta" if args.experimental_meta_device and args.fsdp else args.device):
@@ -623,7 +611,7 @@ def main(args):
     # create scheduler if train
     if requires_training:
         if args.dataset_manifest is not None:
-            total_steps = (args.train_num_samples * args.epochs) // args.global_batch_size
+            total_steps = (args.train_num_samples * args.epochs) // desired_batch_size
         else:
             total_steps = (data["train"].dataloader.num_batches) * args.epochs
 
@@ -691,6 +679,8 @@ def main(args):
     # Only enter training loop if there are steps to be done.
     done_training = global_step >= total_steps
     epoch = start_epoch
+    num_samples = 0
+    ppl_curve = None
     while not done_training:
         if is_master(args):
             logging.info(f"Start epoch {epoch}")
@@ -736,7 +726,7 @@ def main(args):
         if args.distributed:
             dist.barrier()
 
-        ppl_curve, global_step = eval_one_epoch(
+        ppl_curve_epoch, global_step, num_samples_epoch = eval_one_epoch(
             model,
             data,
             loss,
@@ -744,15 +734,21 @@ def main(args):
             step=global_step,
             total_steps=total_steps,
             args=args,
+            desired_batch_size=desired_batch_size,
             tb_writer=writer,
         )
+        num_samples += num_samples_epoch
+        if ppl_curve is None:
+            ppl_curve = ppl_curve_epoch
+        else:
+            ppl_curve.extend(ppl_curve_epoch)
 
         if args.distributed:
             dist.barrier()
 
         done_training = global_step >= total_steps
         steps_done_epoch = global_step - prev_step
-        samples_seen = samples_seen + steps_done_epoch * args.global_batch_size
+        samples_seen = samples_seen + steps_done_epoch * desired_batch_size
 
         epoch = epoch + 1
         evaluation_metrics = []
@@ -775,7 +771,7 @@ def main(args):
             if is_master(args):
                 logging.info("Model has seen the desired number of tokens. Ending training.")
             break
-
+    ppl_curve = sum(ppl_curve) / num_samples.cpu().numpy()
     if args.wandb and is_master(args):
         wandb.finish()
 
@@ -793,6 +789,7 @@ def main(args):
         else:
             logging.info("Final remote sync failed.")
     cleanup(remote_sync_process, args.distributed)
+    print(f"Final ppl curve computed with {num_samples} samples")
 
     return ppl_curve
 
@@ -800,10 +797,12 @@ def main(args):
 if __name__ == "__main__":
     ppl_curve = main(sys.argv[1:])
     ppl_curve = np.array(ppl_curve)
-    ppl_curve = ppl_curve.sum(0)
 
     #find index of "--model" in sys.argv
-    model_index = sys.argv.index("--model")
+    try:
+        model_index = sys.argv.index("--model")
+    except ValueError:
+        model_index = sys.argv.index("--hf-model")
     # Get the model name
     model_name = sys.argv[model_index + 1].split("/")[-1]
 

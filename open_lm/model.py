@@ -24,11 +24,11 @@ except ImportError:
 
     logging.warning(f"Megablocks not installed. To train MoE, install with pip install megablocks.")
 
-try:  # optional import
-    from mamba_ssm import MambaLMHeadModel
-    from mamba_ssm.models.config_mamba import MambaConfig
-except ImportError:
-    MambaLMHeadModel = None
+# try:  # optional import
+from mamba_ssm import MambaLMHeadModel
+from mamba_ssm.models.config_mamba import MambaConfig
+# except ImportError:
+    # MambaLMHeadModel = None
 
 
 class Block(nn.Module):

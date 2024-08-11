@@ -63,7 +63,7 @@ from open_lm.file_utils import (
     log_num_checkpoints,
     terminate_sync_process,
 )
-
+from transformers import AutoTokenizer
 
 LATEST_CHECKPOINT_NAME = "epoch_latest.pt"
 
@@ -310,6 +310,8 @@ def main(args):
         model_name_safe = None
         if args.hf_model is not None:
             model_name_safe = args.hf_model.replace("/", "-")
+            tokenizer = AutoTokenizer.from_pretrained(model_name_safe)
+            base_tokenizer = AutoTokenizer.from_pretrained("EleutherAI/gpt-neox-20b")
         else:
             if Path(args.model).is_file():
                 model_name_safe = Path(args.model).stem.replace("/", "-")
